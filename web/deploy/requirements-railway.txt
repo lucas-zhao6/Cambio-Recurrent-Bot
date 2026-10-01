@@ -1,0 +1,24 @@
+# Runtime only. Install CPU Torch separately from its official CPU wheel index.
+Flask==3.1.2
+Flask-SocketIO==5.6.1
+python-socketio==5.17.0
+python-engineio==4.14.0
+simple-websocket==1.1.0
+bidict==0.24.1
+wsproto==1.3.2
+h11==0.16.0
+Werkzeug==3.1.5
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+itsdangerous==2.2.0
+click==8.2.1
+blinker==1.9.0
+gunicorn==23.0.0
+packaging==26.0
+numpy==2.4.1
+filelock==3.19.1
+fsspec==2025.9.0
+networkx==3.6.1
+sympy==1.13.1
+mpmath==1.3.0
+typing_extensions==4.15.0

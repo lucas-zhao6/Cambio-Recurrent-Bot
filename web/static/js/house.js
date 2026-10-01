@@ -1,0 +1,684 @@
+const socket = io();
+let currentState = null;
+let roomHost = false;
+let connectedPlayers = [];
+let coveredSeats = new Set();
+function renderPresence() {
+    document.getElementById('presence').textContent = connectedPlayers.map(p => `${p.name}${p.type !== 'human' ? ' · Bot' : coveredSeats.has(p.id) ? ' · Temporary bot' : p.connected ? ' · Online' : ' · Reconnecting'}`).join('  /  ');
+}
+let pendingSubmission = false;
+let lastAutoDraw = null;
+let playback = null;
+let bufferedStates = [];
+let playbackFailed = false;
+const playbackScript = document.createElement('script');
+playbackScript.src = '/static/js/house-playback.js';
+playbackScript.onload = () => {
+    playback = new CambioPlayback.Playback({present:presentState, animate:animateMove, busy:setPlaybackBusy});
+    bufferedStates.forEach(state => playback.receive(state));
+    bufferedStates = [];
+};
+playbackScript.onerror = () => {
+    playbackFailed = true;
+    if (bufferedStates.length) presentState(bufferedStates.at(-1), true);
+    bufferedStates = [];
+};
+document.head.appendChild(playbackScript);
+
+mountTableLayout();
+
+socket.on('connect', () => {
+    document.getElementById('connection-status').textContent = 'Connected';
+    pendingSubmission = false;
+    lastAutoDraw = null;
+    if (playback) playback.reset();
+    bufferedStates = [];
+    socket.emit('join_game', {room_code: ROOM_CODE});
+});
+socket.on('disconnect', () => {
+    document.getElementById('connection-status').textContent = 'Connection lost · Reconnecting…';
+    pendingSubmission = true;
+    clearCardClickHandlers();
+    document.querySelectorAll('#prompt-buttons button').forEach(b => {b.disabled = true;});
+});
+socket.on('connect_error', () => {document.getElementById('connection-status').textContent = 'Unable to connect · Reload to try again';});
+socket.on('room_joined', data => {roomHost = data.is_host; document.getElementById('host-result-note').hidden = roomHost; document.querySelectorAll('.go-buttons button').forEach(b => {b.hidden = !roomHost;});});
+socket.on('presence', data => {
+    connectedPlayers = data.players;
+    renderPresence();
+});
+document.getElementById('invite-button').onclick = async () => {
+    try {await navigator.clipboard.writeText(location.origin + '/room/' + ROOM_CODE); document.getElementById('connection-status').textContent = 'Invite link copied';}
+    catch {document.getElementById('table-error').textContent = 'Invite friends with room code ' + ROOM_CODE;}
+};
+socket.on('house_state', state => {
+    // Covers the fallback renderer too, and existing in-memory server logs.
+    state = {...state, log:(state.log || []).filter(line => !line.endsWith(' passed the snap opportunity.'))};
+    if (playback) playback.receive(state);
+    else if (playbackFailed) presentState(state, true);
+    else bufferedStates.push(state);
+});
+
+function presentState(state, interactive) {
+    currentState = state;
+    clearCardClickHandlers();
+    renderState(state);
+    if (!interactive) {
+        const turn = document.getElementById('turn-indicator');
+        turn.textContent = 'Playing move…';
+        turn.className = 'turn-indicator waiting';
+    }
+    if (state.phase !== 'over') document.getElementById('game-over').classList.add('hidden');
+    if (interactive) {
+        pendingSubmission = !socket.connected;
+        if (socket.connected) renderDecision(state);
+        if (state.phase === 'over') renderResults(state);
+    }
+}
+
+function setPlaybackBusy(busy) {
+    document.querySelector('.play-table').classList.toggle('is-playing', busy);
+    if (busy) {
+        clearCardClickHandlers();
+        document.querySelectorAll('#prompt-buttons button').forEach(b => {b.disabled = true;});
+        document.getElementById('prompt-buttons').innerHTML = '';
+        document.getElementById('phase-title').textContent = 'On the table';
+    } else {
+        document.querySelectorAll('.motion-card,.motion-eye').forEach(e => e.remove());
+        document.querySelectorAll('.motion-source,.motion-target').forEach(e => e.classList.remove('motion-source','motion-target'));
+        const caption = document.getElementById('move-caption');
+        if (caption) caption.classList.add('hidden');
+    }
+}
+socket.on('error', data => {
+    pendingSubmission = false;
+    if (currentState && !playback?.busy) { clearCardClickHandlers(); renderDecision(currentState); }
+    document.getElementById('prompt-area').classList.remove('hidden');
+    document.getElementById('table-error').textContent = data.message;
+});
+socket.on('return_to_lobby', data => {window.location.href = data.url;});
+socket.on('game_restarted', () => {
+    document.getElementById('game-over').classList.add('hidden');
+    lastAutoDraw = null;
+    socket.emit('join_game', {room_code: ROOM_CODE});
+});
+
+
+function mountTableLayout() {
+    const theme = document.createElement('link');
+    theme.rel = 'stylesheet';
+    theme.href = '/static/css/house.css';
+    document.head.appendChild(theme);
+    document.querySelector('.game-title').innerHTML = '<span class="brand-mark" aria-hidden="true">♧</span><span class="brand-copy">cambio<small>A little luck. A good memory.</small></span>';
+    const layout = document.createElement('main');
+    layout.className = 'game-layout';
+    const table = document.createElement('section');
+    table.className = 'play-table';
+    table.setAttribute('aria-label', 'Card table');
+    table.innerHTML = '<div class="table-heading"><span>House rules</span><span>Lowest hand wins</span></div>';
+    for (const selector of ['#opponents-area', '.table-center', '.your-section']) {
+        table.appendChild(document.querySelector(selector));
+    }
+    const footnote = document.createElement('p');
+    footnote.className = 'table-footnote';
+    footnote.textContent = 'Positions stay numbered · Gold outlines mark available moves';
+    table.appendChild(footnote);
+    const caption = document.createElement('div');
+    caption.id = 'move-caption';
+    caption.className = 'move-caption hidden';
+    caption.setAttribute('role', 'status');
+    table.appendChild(caption);
+    const sidebar = document.createElement('aside');
+    sidebar.className = 'table-sidebar';
+    sidebar.setAttribute('aria-label', 'Your move and game activity');
+    const prompt = document.getElementById('prompt-area');
+    prompt.insertAdjacentHTML('afterbegin', '<h1 id="phase-title" class="phase-title">Your move</h1>');
+    document.getElementById('prompt-text').setAttribute('aria-live', 'polite');
+    document.querySelector('.log-title').textContent = 'Table activity';
+    document.querySelector('.log-help').textContent = 'Latest first';
+    const rules = document.querySelector('.rules-summary');
+    rules.innerHTML = `<summary>Rules for this table</summary>
+        <ol>
+            <li><strong>Start with four cards.</strong> You know your bottom two. The discard pile starts empty.</li>
+            <li><strong>Draw from the deck.</strong> Replace one of your cards or discard the draw. You cannot take from the discard pile.</li>
+            <li><strong>Use a power—or skip it.</strong> Only discarding the card you just drew offers a power. Discarding a replaced card does not.
+                <dl class="rules-powers">
+                    <dt>7 / 8</dt><dd>Peek at one of your cards.</dd>
+                    <dt>9 / 10</dt><dd>Peek at an opponent’s card.</dd>
+                    <dt>J / Q</dt><dd>Swap any two cards without peeking.</dd>
+                    <dt>Black K</dt><dd>Select your card and an opponent’s, peek at both, then decide whether to swap.</dd>
+                </dl>
+            </li>
+            <li><strong>Snap matching ranks.</strong> After either player’s turn, discard any number of known matches from your hand. Snapping is optional and never activates powers.</li>
+            <li><strong>Call Cambio at the end of your turn.</strong> Each opponent gets one final turn. An empty hand automatically calls Cambio when your next turn starts.</li>
+            <li><strong>Lowest total wins.</strong> A = 1; 2–10 = face value; J, Q and black K = 10; red K = −1; Joker = 0. Tied lowest totals draw. No calling bonus or penalty.</li>
+        </ol>
+        <p class="rules-note">Positions: 2 · 3 above, 0 · 1 below. Higher positions shift down after a snap.</p>`;
+    for (const element of [prompt, document.querySelector('.log-section')]) sidebar.appendChild(element);
+    const tableColumn = document.createElement('div');
+    tableColumn.className = 'table-column';
+    tableColumn.append(table, rules);
+    layout.append(tableColumn, sidebar);
+    document.querySelector('.game-container').insertBefore(layout, document.getElementById('game-over'));
+}
+
+function markSelected(owner, position) {
+    document.querySelectorAll('.card-selected').forEach(card => card.classList.remove('card-selected'));
+    const selector = owner === currentState.your_index ? '#your-hand .card' : `.opp-hand-grid .card[data-opp-index="${owner}"]`;
+    const card = document.querySelector(`${selector}[data-position="${position}"]`);
+    if (card) card.classList.add('card-selected');
+}
+
+function labelCard(element, data, owner, position) {
+    element.type = 'button';
+    element.disabled = true;
+    element.setAttribute('aria-label', `${owner}, position ${position}: ${data && data.known ? data.rank + ' of ' + data.suit : 'unknown card'}`);
+}
+
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function submitAction(action) {
+    if (!socket.connected || pendingSubmission || playback?.busy || !action) return;
+    pendingSubmission = true;
+    clearCardClickHandlers();
+    document.querySelectorAll('#prompt-buttons button').forEach(button => {button.disabled = true;});
+    document.getElementById('table-error').textContent = '';
+    socket.emit('decision', {room_code:ROOM_CODE, player_id:PLAYER_ID, decision:{...action, revision:currentState.revision, round_id:currentState.round_id}});
+}
+
+function renderDecision(state) {
+    const area = document.getElementById('prompt-area');
+    const text = document.getElementById('prompt-text');
+    const buttons = document.getElementById('prompt-buttons');
+    area.classList.remove('hidden');
+    buttons.innerHTML = '';
+    const legal = state.legal;
+    const titles = {draw:'Drawing…', action:'Your draw', peek_own:'Peek at your hand', peek_other:'Peek at an opponent', blind_swap:'Swap two cards', king_target:'Checked swap', king_decide:'Swap cards?', snap:'Snap', call:'End your turn', over:'Round complete'};
+    document.getElementById('phase-title').textContent = legal.length ? (titles[state.phase] || 'Your move') : (state.phase === 'over' ? 'Round complete' : 'Across the table');
+    if (!legal.length) {
+        text.textContent = state.phase === 'over' ? '' : ['snap','snap_window'].includes(state.phase) ? 'Waiting for the table…' : `${state.current_player}${state.current_player_type === 'human' ? ' is choosing…' : ' · Bot is thinking…'}`;
+        return;
+    }
+    const find = (kind,args=[]) => legal.find(a => a.kind === kind && JSON.stringify(a.args) === JSON.stringify(args));
+    const button = (label,action,style='') => addButton(buttons,label,() => submitAction(action),style);
+    const skipPower = find('skip_power');
+    if (skipPower) button('Skip', skipPower, 'btn-secondary');
+    const ownerIndex = owner => owner === 'self' ? state.your_index : Number(owner);
+    if (state.phase === 'draw') {
+        text.textContent = '';
+        const draw = find('draw');
+        const drawKey = `${state.round_id}:${state.revision}`;
+        // Repeated broadcasts must not submit the same automatic move twice.
+        if (draw && lastAutoDraw !== drawKey) {
+            lastAutoDraw = drawKey;
+            submitAction(draw);
+        }
+    } else if (state.phase === 'action') {
+        const card = state.held;
+        text.innerHTML = `<div class="prompt-card-area">${buildPromptCard(card.rank,card.suit)}<div class="prompt-card-desc">Choose a card to replace.</div></div>`;
+        button('Discard',find('discard'),'btn-secondary');
+        makeHandClickable(pos => submitAction(find('replace',[pos])));
+    } else if (state.phase === 'peek_own' || state.phase === 'peek_other') {
+        text.textContent = 'Choose a highlighted card.';
+        makeAllCardsClickable((owner,pos) => submitAction(find('peek',[ownerIndex(owner),pos])), (owner,pos) => !!find('peek',[ownerIndex(owner),pos]));
+    } else if (state.phase === 'blind_swap') {
+        text.textContent = 'Choose the first card.';
+        let first = null;
+        makeAllCardsClickable((owner,pos) => {
+            const q = ownerIndex(owner);
+            if (!first) {
+                first = [q,pos];
+                markSelected(q,pos);
+                text.textContent = 'Choose the second card.';
+                return;
+            }
+            if (first[0] === q && first[1] === pos) return;
+            const pair = [first,[q,pos]].sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+            submitAction(find('swap',pair.flat()));
+        });
+        addButton(buttons,'Choose again',() => {clearCardClickHandlers();renderDecision(state);},'btn-muted');
+    } else if (state.phase === 'king_target') {
+        text.textContent = 'Choose your swap card.';
+        let own = null;
+        const bindTargets = () => {
+            clearCardClickHandlers();
+            makeAllCardsClickable((owner,pos) => {
+                const q = ownerIndex(owner);
+                if (q === state.your_index) {
+                    own = pos;
+                    text.textContent = 'Choose an opponent’s card. Peek at both.';
+                    bindTargets();
+                } else if (own !== null) {
+                    submitAction(find('king_peek',[own,q,pos]));
+                }
+            }, owner => owner === 'self' || own !== null);
+            if (own !== null) markSelected(state.your_index, own);
+        };
+        bindTargets();
+    } else if (state.phase === 'king_decide') {
+        const [own,q,pos] = state.king_targets;
+        const opponent = state.opponents.find(o => o.index === q);
+        const card = opponent.cards.find(c => c.position === pos);
+        const ownCard = state.own_hand.find(c => c.position === own);
+        text.innerHTML = `<div class="checked-swap-pair"><div>${buildPromptCard(ownCard.rank,ownCard.suit)}<span>You · card ${own}</span></div><span aria-hidden="true">↔</span><div>${buildPromptCard(card.rank,card.suit)}<span>${escapeHtml(opponent.name)} · card ${pos}</span></div></div>`;
+        markSelected(state.your_index, own);
+        markSelected(q, pos);
+        button('Swap',find('confirm_swap'));
+        button('Keep',find('keep'),'btn-secondary');
+    } else if (state.phase === 'snap') {
+        text.textContent = 'Select matching cards.';
+        const allowed = new Set(legal.flatMap(a => a.args));
+        const selected = new Set();
+        button('Skip',find('snap'),'btn-secondary');
+        const confirm = document.createElement('button');
+        confirm.className = 'btn btn-primary';
+        confirm.textContent = 'Snap';
+        confirm.disabled = true;
+        confirm.onclick = () => submitAction(find('snap',[...selected].sort((a,b)=>a-b)));
+        buttons.appendChild(confirm);
+        makeHandClickable(pos => {
+            if (!allowed.has(pos)) return;
+            if (selected.has(pos)) selected.delete(pos); else selected.add(pos);
+            const card = document.querySelector(`#your-hand .card[data-position="${pos}"]`);
+            card.classList.toggle('card-selected',selected.has(pos));
+            confirm.disabled = !selected.size;
+            confirm.textContent = selected.size ? `Snap ${selected.size} card${selected.size === 1 ? '' : 's'}` : 'Snap';
+        }, false, pos => allowed.has(pos));
+    } else if (state.phase === 'call') {
+        text.textContent = 'Cambio gives opponents one last turn.';
+        button('Continue',find('continue'),'btn-secondary');
+        button('Call Cambio',find('call'),'btn-cambio');
+    }
+}
+
+function renderResults(state) {
+    const results = document.getElementById('game-over-results');
+    results.innerHTML = '';
+    const winner = document.createElement('div');
+    winner.className = 'go-winner';
+    winner.textContent = state.winners.length === 1 ? `${state.winners[0]} wins!` : `Draw: ${state.winners.join(', ')}`;
+    results.appendChild(winner);
+    const note = document.createElement('p');
+    note.textContent = 'Lowest hand total wins. No Cambio bonus or penalty.';
+    results.appendChild(note);
+    for (const player of state.results) {
+        const row = document.createElement('div');
+        row.className = 'go-player' + (state.winners.includes(player.name) ? ' go-winner-row' : '');
+        const label = document.createElement('div');
+        label.textContent = `${player.name}: ${player.score} points`;
+        row.appendChild(label);
+        const cards = document.createElement('div');
+        cards.className = 'go-cards';
+        cards.innerHTML = player.cards.map(c => `<div class="card card-face card-sm ${getSuitClass(c.suit)}">${buildCardInner(c.rank,c.suit)}</div>`).join('');
+        row.appendChild(cards);
+        results.appendChild(row);
+    }
+    document.getElementById('game-over').classList.remove('hidden');
+}
+function playAgain() {socket.emit('play_again', {room_code:ROOM_CODE, round_id:currentState.round_id});}
+function playAgainSame() {socket.emit('play_again_same', {room_code:ROOM_CODE, round_id:currentState.round_id});}
+
+function renderState(state) {
+    // Turn indicator
+    const turnEl = document.getElementById('turn-indicator');
+    if (state.phase === 'over') {
+        turnEl.textContent = 'Round complete';
+        turnEl.className = 'turn-indicator';
+    } else if (state.is_your_turn) {
+        turnEl.textContent = 'Your Turn';
+        turnEl.className = 'turn-indicator your-turn';
+    } else {
+        turnEl.textContent = ['snap','snap_window'].includes(state.phase) ? 'Waiting for the table…' : `Waiting for ${state.current_player}...`;
+        turnEl.className = 'turn-indicator waiting';
+    }
+
+    const cambioEl = document.getElementById('cambio-banner');
+    if (state.cambio_called && state.phase !== 'over') {
+        cambioEl.textContent = `CAMBIO called by ${state.cambio_caller}! Final round.`;
+        cambioEl.classList.remove('hidden');
+    } else {
+        cambioEl.classList.add('hidden');
+    }
+
+    // Deck
+    document.getElementById('deck-count').textContent = state.deck_count;
+
+    // Discard
+    const discardEl = document.getElementById('discard-pile');
+    if (state.discard_top) {
+        discardEl.innerHTML = buildCardInner(state.discard_top.rank, state.discard_top.suit);
+        discardEl.className = 'card card-face discard-card ' + getSuitClass(state.discard_top.suit);
+    } else {
+        discardEl.innerHTML = '<span class="empty-label">Empty</span>';
+        discardEl.className = 'card discard-card empty';
+    }
+
+    // Opponents
+    renderOpponents(state.opponents);
+
+    // Your hand (2x2 grid: positions 2,3 on top, 0,1 on bottom)
+    renderHand(state.own_hand);
+
+    // Log
+    renderLog(state.log || []);
+}
+
+function renderOpponents(opponents) {
+    const area = document.getElementById('opponents-area');
+    area.classList.toggle('many-opponents', opponents.length > 3);
+    area.innerHTML = '';
+    opponents.forEach(opp => {
+        const div = document.createElement('div');
+        div.className = 'opponent';
+        div.dataset.owner = opp.index;
+        div.innerHTML = `<div class="opponent-name">${escapeHtml(opp.name)} <span class="opp-card-count">(${opp.hand_size} cards)</span></div>`;
+        const hand = document.createElement('div');
+        hand.className = 'opp-hand-grid';
+
+        // 2x2 grid for opponents too: positions 2,3 on top row, 0,1 on bottom
+        const topRow = [];
+        const bottomRow = [];
+        for (let i = 0; i < opp.hand_size; i++) {
+            if (i < 2) bottomRow.push(i);
+            else topRow.push(i);
+        }
+        const ordered = [...topRow, ...bottomRow];
+
+        ordered.forEach(i => {
+            const cardData = opp.cards && opp.cards[i];
+            const card = document.createElement('button');
+            labelCard(card, cardData, opp.name, i);
+            card.dataset.oppIndex = opp.index;
+            card.dataset.position = i;
+            if (cardData && cardData.known) {
+                card.className = 'card card-face card-sm ' + getSuitClass(cardData.suit);
+                card.innerHTML = buildCardInner(cardData.rank, cardData.suit) +
+                    `<span class="card-pos-label">${i}</span>`;
+            } else {
+                card.className = 'card card-back card-sm';
+                card.innerHTML = `<span class="card-pos-label">${i}</span>`;
+            }
+            hand.appendChild(card);
+        });
+        div.appendChild(hand);
+        area.appendChild(div);
+    });
+}
+
+function renderHand(hand) {
+    const container = document.getElementById('your-hand');
+    container.innerHTML = '';
+
+    // Reorder: positions 2+ (top/far), then 0,1 (bottom/close to player)
+    const bottom = hand.filter(c => c.position < 2);
+    const top = hand.filter(c => c.position >= 2);
+    const ordered = [...top, ...bottom];
+
+    ordered.forEach(c => {
+        const card = document.createElement('button');
+        labelCard(card, c, 'Your hand', c.position);
+        card.dataset.position = c.position;
+        const eyeHtml = c.compromised ? '<span class="card-eye" role="img" aria-label="An opponent has seen this card" title="An opponent has seen this card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>' : '';
+        if (c.known) {
+            card.className = 'card card-face ' + getSuitClass(c.suit);
+            card.innerHTML = buildCardInner(c.rank, c.suit) +
+                eyeHtml +
+                `<span class="card-pos-label">${c.position}</span>`;
+        } else {
+            card.className = 'card card-back';
+            card.innerHTML = eyeHtml +
+                `<span class="card-pos-label">${c.position}</span>`;
+        }
+        container.appendChild(card);
+    });
+}
+
+function buildCardInner(rank, suit) {
+    if (rank === 'Joker') {
+        return `<div class="card-rank">JKR</div>`;
+    }
+    return `<div class="card-rank">${rank}</div><div class="card-suit-icon">${getSuitSymbol(suit)}</div>`;
+}
+
+function buildPromptCard(rank, suit) {
+    const suitClass = getSuitClass(suit);
+    const inner = buildCardInner(rank, suit);
+    return `<div class="card card-face prompt-card ${suitClass}">${inner}</div>`;
+}
+
+function renderLog(log) {
+    const logEl = document.getElementById('game-log');
+    const previousScroll = logEl.scrollTop;
+    logEl.innerHTML = '';
+    [...log].reverse().forEach(entry => {
+        const div = document.createElement('div');
+        div.className = 'log-entry';
+        const match = entry.match(/^Turn (\d+) · (.*)$/);
+        if (match) {
+            const turn = document.createElement('span');
+            turn.className = 'log-turn';
+            turn.textContent = `Turn ${match[1]}`;
+            div.append(turn, document.createTextNode(match[2]));
+        } else div.textContent = entry;
+        logEl.appendChild(div);
+    });
+    // Preserve the reader's place when a repeated state is broadcast.
+    logEl.scrollTop = previousScroll;
+}
+
+
+function addButton(container, label, onClick, className) {
+    const btn = document.createElement('button');
+    btn.textContent = label;
+    btn.className = 'btn ' + (className || 'btn-primary');
+    btn.addEventListener('click', onClick);
+    container.appendChild(btn);
+}
+
+function getSuitClass(suit) {
+    if (!suit) return '';
+    return (suit === 'Hearts' || suit === 'Diamonds') ? 'suit-red' : 'suit-black';
+}
+
+function getSuitSymbol(suit) {
+    switch (suit) {
+        case 'Hearts': return '\u2665';
+        case 'Diamonds': return '\u2666';
+        case 'Clubs': return '\u2663';
+        case 'Spades': return '\u2660';
+        default: return '';
+    }
+}
+
+let activeClickHandlers = [];
+
+function clearCardClickHandlers() {
+    activeClickHandlers.forEach(({ el, handler }) => {
+        el.removeEventListener('click', handler);
+        el.classList.remove('card-clickable', 'card-stickable', 'card-selected');
+        el.disabled = true;
+    });
+    activeClickHandlers = [];
+}
+
+function makeHandClickable(callback, unknownOnly, allowed = () => true) {
+    const handCards = document.querySelectorAll('#your-hand .card');
+    handCards.forEach(card => {
+        if (unknownOnly && card.classList.contains('card-face')) return;
+        if (!allowed(Number(card.dataset.position))) return;
+        card.classList.add('card-clickable');
+        card.disabled = false;
+        const handler = () => callback(parseInt(card.dataset.position));
+        card.addEventListener('click', handler);
+        activeClickHandlers.push({ el: card, handler });
+    });
+}
+
+function makeOpponentClickable(callback) {
+    const oppCards = document.querySelectorAll('.opp-hand-grid .card');
+    oppCards.forEach(card => {
+        card.classList.add('card-clickable');
+        card.disabled = false;
+        const handler = () => callback(parseInt(card.dataset.oppIndex), parseInt(card.dataset.position));
+        card.addEventListener('click', handler);
+        activeClickHandlers.push({ el: card, handler });
+    });
+}
+
+function makeAllCardsClickable(callback, allowed = () => true) {
+    // callback(owner, position) — owner is 'self' or opponent player index
+    const handCards = document.querySelectorAll('#your-hand .card');
+    handCards.forEach(card => {
+        if (!allowed('self',Number(card.dataset.position))) return;
+        card.classList.add('card-clickable');
+        card.disabled = false;
+        const handler = () => callback('self', parseInt(card.dataset.position));
+        card.addEventListener('click', handler);
+        activeClickHandlers.push({ el: card, handler });
+    });
+    const oppCards = document.querySelectorAll('.opp-hand-grid .card');
+    oppCards.forEach(card => {
+        if (!allowed(Number(card.dataset.oppIndex),Number(card.dataset.position))) return;
+        card.classList.add('card-clickable');
+        card.disabled = false;
+        const handler = () => callback(parseInt(card.dataset.oppIndex), parseInt(card.dataset.position));
+        card.addEventListener('click', handler);
+        activeClickHandlers.push({ el: card, handler });
+    });
+}
+
+function slotElement(state, owner, position) {
+    const scope = owner === state.your_index ? '#your-hand' : `.opponent[data-owner="${owner}"]`;
+    return document.querySelector(`${scope} .card[data-position="${position}"]`);
+}
+
+function observedCard(state, owner, position) {
+    return owner === state.your_index ? state.own_hand.find(c => c.position === position) :
+        state.opponents.find(p => p.index === owner)?.cards.find(c => c.position === position);
+}
+
+function heldRect(state, owner) {
+    if (owner === state.your_index) {
+        const prompt = document.querySelector('#prompt-text .prompt-card');
+        if (prompt) return prompt.getBoundingClientRect();
+    }
+    const hand = owner === state.your_index ? document.getElementById('your-hand') : document.querySelector(`.opponent[data-owner="${owner}"] .opp-hand-grid`);
+    const r = (hand || document.querySelector('.table-center')).getBoundingClientRect();
+    return {left:r.left + r.width / 2 + 36, top:r.top + 12, width:50, height:68};
+}
+
+function motionCard(data, rect) {
+    const card = document.createElement('div');
+    card.className = 'card motion-card ' + (data?.rank ? `card-face ${getSuitClass(data.suit)}` : 'card-back');
+    card.setAttribute('aria-hidden','true');
+    if (data?.rank) card.innerHTML = buildCardInner(data.rank,data.suit);
+    Object.assign(card.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`});
+    document.body.appendChild(card);
+    return card;
+}
+
+async function runMotion(element, frames, duration, signal) {
+    if (signal.aborted) return;
+    const animation = element.animate(frames, {duration,easing:'cubic-bezier(.3,.05,.2,1)',fill:'forwards'});
+    const cancel = () => animation.cancel();
+    signal.addEventListener('abort',cancel,{once:true});
+    try { await animation.finished; } catch (_) { /* Restart/reconnect cancels old visuals. */ }
+    finally { signal.removeEventListener('abort',cancel); }
+}
+
+async function flyCard(data, from, to, signal, bend=0) {
+    if (!from || !to || signal.aborted) return;
+    const ghost = motionCard(data, from);
+    const dx = to.left - from.left, dy = to.top - from.top;
+    const scaleX = to.width/from.width, scaleY = to.height/from.height;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const frames = reduced ? [{opacity:0},{opacity:1},{opacity:0}] : [
+        {transform:'translate(0,0) rotate(0deg)'},
+        {transform:`translate(${dx/2+bend}px,${dy/2-22}px) rotate(${bend ? 8 : -5}deg)`,offset:.5},
+        {transform:`translate(${dx}px,${dy}px) rotate(0deg) scale(${scaleX},${scaleY})`}
+    ];
+    try { await runMotion(ghost, frames, 1200, signal); }
+    finally { ghost.remove(); }
+}
+
+async function animateMove(before, after, signal) {
+    const previousHeld = document.querySelector('#prompt-text .prompt-card')?.getBoundingClientRect();
+    const origin = owner => owner === before.your_index && previousHeld ? previousHeld : heldRect(before,owner);
+    document.querySelectorAll('.motion-held').forEach(el => el.remove());
+    const move = CambioPlayback.describeMove(before,after);
+    const caption = document.getElementById('move-caption');
+    caption.textContent = move.caption;
+    caption.classList.remove('hidden');
+    document.getElementById('phase-title').textContent = 'On the table';
+    document.getElementById('prompt-text').textContent = move.caption;
+    document.getElementById('turn-indicator').textContent = 'Playing move…';
+    // A missed network revision is resynchronized, not reconstructed with
+    // invented intermediate card positions. The normal stream sends every step.
+    if (after.revision !== before.revision + 1) {
+        caption.textContent = 'Catching up with the table…';
+        await CambioPlayback.pause(600,signal);
+        return;
+    }
+    const sources = [];
+    const hide = el => { if (el) { el.classList.add('motion-source'); sources.push(el); } };
+    const deck = document.querySelector('.deck-card').getBoundingClientRect();
+    const discard = document.getElementById('discard-pile').getBoundingClientRect();
+    try {
+        if (move.kind === 'draw') {
+            const data = move.actor === before.your_index ? after.held : null;
+            const target = heldRect(before,move.actor);
+            await flyCard(data,deck,target,signal);
+            if (!signal.aborted) motionCard(data,target).classList.add('motion-held');
+        } else if (move.kind === 'discard') {
+            await flyCard(after.discard_top,origin(move.actor),discard,signal);
+        } else if (move.kind === 'replace') {
+            const [owner,pos] = move.slots[0];
+            const old = slotElement(before,owner,pos);
+            const target = old?.getBoundingClientRect();
+            const from = origin(owner);
+            hide(old);
+            await Promise.all([
+                flyCard(after.discard_top,target,discard,signal,-24),
+                flyCard(owner === before.your_index ? before.held : null,from,target,signal,24)
+            ]);
+        } else if (move.kind === 'swap') {
+            const [a,b] = move.slots;
+            const left = slotElement(before,...a), right = slotElement(before,...b);
+            const ra = left?.getBoundingClientRect(), rb = right?.getBoundingClientRect();
+            hide(left); hide(right);
+            await Promise.all([
+                flyCard(observedCard(before,...a),ra,rb,signal,-30),
+                flyCard(observedCard(before,...b),rb,ra,signal,30)
+            ]);
+        } else if (move.kind === 'snap') {
+            await Promise.all(move.slots.map(async slot => {
+                const el = slotElement(before,...slot);
+                const rect = el?.getBoundingClientRect();
+                hide(el);
+                await flyCard(observedCard(before,...slot),rect,discard,signal);
+            }));
+        } else if (move.kind === 'peek') {
+            await Promise.all(move.slots.map(async slot => {
+                const el = slotElement(before,...slot);
+                if (el) {
+                    el.classList.add('motion-target');
+                    const eye = document.createElement('span');
+                    eye.className = 'motion-eye';
+                    eye.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+                    el.appendChild(eye);
+                    await runMotion(eye,[{opacity:0,transform:'scale(.7)'},{opacity:1,transform:'scale(1)',offset:.3},{opacity:1}],1200,signal);
+                    eye.remove();
+                    el.classList.remove('motion-target');
+                }
+            }));
+        } else {
+            if (move.kind === 'call') document.querySelector('.play-table').classList.add('motion-cambio');
+            await CambioPlayback.pause(move.kind === 'call' ? 1500 : 650,signal);
+        }
+    } finally {
+        sources.forEach(el => el.classList.remove('motion-source'));
+        document.querySelector('.play-table').classList.remove('motion-cambio');
+    }
+}

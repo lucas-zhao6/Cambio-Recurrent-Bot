@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cambio · A table for friends</title>
+    <link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/house.css"><link rel="stylesheet" href="/static/css/lobby.css">
+</head>
+<body class="lobby-body">
+<div class="lobby-container">
+    <a href="/" class="game-title lobby-brand"><span class="brand-mark" aria-hidden="true">♧</span><span class="brand-copy">cambio<small>A little luck. A good memory.</small></span></a>
+    <main class="lobby-panel">
+        <header class="lobby-heading"><h1>A table for friends.</h1><p>Play together, wherever you are. Leave a seat for a bot.</p></header>
+        <div class="lobby-content">
+            <div id="connection-status" role="status">Connecting…</div>
+            <section id="entry-panel">
+                <p class="intro">Keep your cards close. Remember what you see. Finish with the lowest hand.</p>
+                <label class="lobby-field" for="your-name">Your name<input id="your-name" maxlength="20" placeholder="e.g. Alex" autocomplete="nickname"></label>
+                <button id="create-btn" class="btn btn-primary" disabled>Create a table</button>
+                <div class="join-divider">or take a seat with friends</div>
+                <form id="join-form" class="join-form"><label class="lobby-field" for="room-code">Room code<input id="room-code" maxlength="6" placeholder="ABC234" autocapitalize="characters" autocomplete="off" spellcheck="false" value="{{ room_code or '' }}"></label><button id="join-btn" class="btn btn-secondary" disabled>Join table</button></form>
+                <p class="privacy-note">Your seat is saved in this browser. Keep its cookies to reconnect. Use a separate browser profile for another player.</p>
+            </section>
+            <section id="room-panel" class="hidden">
+                <div class="invite-box"><div><span class="panel-eyebrow">Invite your friends</span><strong id="invite-code"></strong></div><button id="copy-link" class="btn btn-secondary">Copy link</button></div>
+                <input id="invite-link" readonly aria-label="Shareable room link">
+                <div class="seats-heading"><h2>At the table</h2><span id="seat-count"></span></div>
+                <div id="player-list" class="player-list"></div>
+                <form id="bot-form" class="add-player-form hidden">
+                    <label class="lobby-field" for="player-name">Bot name<input id="player-name" maxlength="20" value="Robin"></label>
+                    <label class="lobby-field" for="player-type">Bot style<select id="player-type"><option value="rollout_baseline">Belief Rollout · default</option><option value="balanced">Balanced · quick</option><option value="aggressive">Aggressive · quick</option><option value="cautious">Cautious · quick</option><option value="tree">Tree Search · experimental</option><option value="distilled_student" {% if not student_status.available %}disabled{% endif %}>Distilled student (experimental){% if not student_status.available %} · unavailable{% endif %}</option></select>{% if not student_status.available %}<small class="student-unavailable">Distilled student requires the optional server runtime.</small>{% endif %}</label>
+                    <p id="student-note" class="student-note" hidden>{{ student_status.message }}</p><button id="add-btn" type="submit">Add a bot</button>
+                </form>
+                <p class="privacy-note">Connection policy: after 30 seconds offline, the host may choose temporary bot cover for a player. Returning players reclaim their seats. If the host disconnects, another player may choose to take over hosting after 30 seconds. Nothing changes automatically.</p><div id="lobby-recovery" class="privacy-note" role="status"></div><div class="lobby-actions"><button id="start-btn" disabled>Deal the cards</button><p id="lobby-msg" class="lobby-msg"></p><button id="leave-btn" class="btn btn-muted" type="button">Leave table</button></div>
+            </section>
+            <div id="error-msg" class="error-msg" role="alert"></div>
+        </div>
+    </main>
+    <p class="lobby-footer">2–6 players · Private hands · Friends + bots · House rules</p>
+</div>
+<script src="/static/vendor/socket.io.min.js"></script>
+<script>const INITIAL_ROOM = {{ room_code | tojson }};</script>
+<script src="/static/js/lobby.js"></script>
+</body></html>

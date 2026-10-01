@@ -1,0 +1,365 @@
+"""Same-origin, seat-authorized Socket.IO transport for independent rooms."""
+import os
+import secrets
+import time
+from functools import wraps
+from flask import Flask, render_template, redirect, url_for, session, request
+from flask_socketio import SocketIO, emit, join_room, leave_room
+from web.rooms import RoomRegistry
+from web.house_manager import BOT_TYPES
+from web.student_policy import student_status
+
+app = Flask(__name__)
+app.config.update(SECRET_KEY=os.environ.get('CAMBIO_SECRET_KEY') or secrets.token_hex(32),
+                  SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
+                  SESSION_COOKIE_SECURE=os.environ.get('CAMBIO_SECURE_COOKIE') == '1',
+                  MAX_CONTENT_LENGTH=16384)
+socketio = SocketIO(app, async_mode='threading', max_http_buffer_size=16384)
+registry = RoomRegistry(socketio)
+
+
+@app.before_request
+def browser_identity():
+    if request.path == '/healthz': return
+    if 'identity' not in session: session['identity'] = secrets.token_hex(32)
+
+
+@app.after_request
+def headers(response):
+    response.headers['Referrer-Policy'] = 'same-origin'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.context_processor
+def optional_bot_status():
+    return {'student_status': student_status()}
+
+
+@app.get('/')
+def lobby():
+    return render_template('lobby.html', room_code=None)
+
+
+@app.get('/room/<code>')
+def room_page(code):
+    try: room = registry.get(code)
+    except ValueError: return render_template('lobby.html', room_code=code.upper()), 404
+    seat = room.owners.get(session['identity'])
+    if seat and room.manager.game_active:
+        return render_template('game.html', player_id=seat, room_code=room.code)
+    return render_template('lobby.html', room_code=room.code)
+
+
+@app.get('/game/<player_id>')
+def legacy_game(player_id):
+    # Old public player IDs never grant access to a seat.
+    return redirect(url_for('lobby'))
+
+
+@app.get('/healthz')
+def health():
+    return {'status': 'ok'}
+
+
+@socketio.on('connect')
+def connect(auth=None):
+    limit = app.config.get('CAMBIO_MAX_CONNECTIONS', 0)
+    if limit and len(socketio.server.eio.sockets) > limit: return False
+    return bool(session.get('identity'))
+
+
+def guarded(fn):
+    @wraps(fn)
+    def handler(data=None):
+        try:
+            if not registry.allow(request.sid): raise ValueError('Too many requests. Wait a moment and try again.')
+            if data is None: data = {}
+            if not isinstance(data, dict): raise ValueError('Invalid request.')
+            return fn(data)
+        except ValueError as exc:
+            emit('error', {'message': str(exc)})
+        except (TypeError, KeyError):
+            emit('error', {'message': 'Invalid request.'})
+    return handler
+
+
+def bound(data, host=False):
+    binding = registry.bindings.get(request.sid)
+    if not binding: raise ValueError('Join your room first.')
+    code, identity, seat = binding
+    if data.get('room_code') != code: raise ValueError('This action belongs to another room.')
+    room = registry.get(code)
+    if identity != session.get('identity') or room.owners.get(identity) != seat:
+        raise ValueError('Your seat is no longer available.')
+    if host and room.host != identity: raise ValueError('Only the host can do that.')
+    room.touched = time.monotonic()
+    return room, seat
+
+
+def broadcast(room):
+    for sid in tuple(room.connections):
+        binding = registry.bindings.get(sid)
+        if binding:
+            socketio.emit('lobby_state', room.public(binding[1]), to=sid)
+    # Presence is independent of private turn scheduling/revision.
+    socketio.emit('presence', {'players': room.public(None)['players']}, to=room.code)
+    room.publish_recovery()
+
+
+def unbind():
+    binding = registry.bindings.pop(request.sid, None)
+    if binding:
+        code, _, seat = binding
+        room = registry.rooms.get(code)
+        leave_room(code)
+        leave_room(f'{code}:seat:{seat}')
+        if room:
+            with room.lock:
+                room.connections.pop(request.sid, None)
+                if seat not in room.connections.values(): room.disconnected_since.setdefault(seat, time.monotonic())
+                room.touched = time.monotonic()
+                broadcast(room)
+
+
+def bind(room):
+    unbind()
+    identity = session['identity']
+    seat = room.owners[identity]
+    registry.bindings[request.sid] = (room.code, identity, seat)
+    room.connections[request.sid] = seat
+    room.disconnected_since.pop(seat, None)
+    join_room(room.code)
+    join_room(f'{room.code}:seat:{seat}')
+    emit('room_joined', room.public(identity))
+    broadcast(room)
+    if room.manager.game_active: room.manager.on_human_joined(seat)
+
+
+@socketio.on('create_room')
+@guarded
+def create_room(data):
+    identity = session['identity']
+    # Prevent one socket from reserving unbounded rooms on accidental retries.
+    if request.sid in registry.bindings: raise ValueError('You are already at a table.')
+    room = registry.create(identity, data.get('name'))
+    with room.lock: bind(room)
+
+
+@socketio.on('join_room')
+@guarded
+def enter_room(data):
+    room = registry.get(data.get('room_code'))
+    # Unbind before acquiring another room's lock (no cross-room lock cycle).
+    unbind()
+    with room.lock:
+        registry.claim(room, session['identity'], data.get('name'))
+        bind(room)
+
+
+@socketio.on('add_player')
+@guarded
+def add_bot(data):
+    room, _ = bound(data, host=True)
+    with room.lock:
+        if room.manager.game_active: raise ValueError('Wait until the round ends.')
+        if len(room.manager.lobby_players) >= 6: raise ValueError('This table is full (6 seats).')
+        kind, name = data.get('type', 'rollout_baseline'), data.get('name', '')
+        if kind == 'distilled_student' and not student_status()['available']:
+            raise ValueError('Distilled student: ' + student_status()['message'])
+        if kind not in BOT_TYPES: raise ValueError('Friends join using the room link. Choose a bot here.')
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 20: raise ValueError('Use a bot name between 1 and 20 characters.')
+        room.manager.add_lobby_player(secrets.token_hex(12), name.strip(), kind)
+        broadcast(room)
+
+
+@socketio.on('remove_player')
+@guarded
+def remove_bot(data):
+    room, _ = bound(data, host=True)
+    with room.lock:
+        if room.manager.game_active: raise ValueError('Wait until the round ends.')
+        player = room.manager.lobby_players.get(data.get('player_id'))
+        if not player: raise ValueError('That seat is no longer available.')
+        if player['type'] == 'human':
+            if player['id'] in room.connections.values(): raise ValueError('Connected friends must leave their own seat.')
+            owner = next(owner for owner, seat in room.owners.items() if seat == player['id'])
+            del room.owners[owner]
+        room.disconnected_since.pop(player['id'], None)
+        room.manager.remove_lobby_player(player['id'])
+        broadcast(room)
+
+
+@socketio.on('start_game')
+@guarded
+def start(data):
+    room, _ = bound(data, host=True)
+    with room.lock:
+        if room.manager.game_active: raise ValueError('This round has already started.')
+        if not set(room.owners.values()) <= set(room.connections.values()):
+            raise ValueError('Wait for every friend to reconnect before starting.')
+        room.manager.start_game()
+        socketio.emit('game_started', {'url': f'/room/{room.code}'}, to=room.code)
+
+
+@socketio.on('join_game')
+@guarded
+def join_game(data):
+    enter_room.__wrapped__(data)
+
+
+@socketio.on('decision')
+@guarded
+def decision(data):
+    room, seat = bound(data)
+    if data.get('player_id', seat) != seat: raise ValueError('You can only play your own seat.')
+    room.manager.submit_decision(seat, data.get('decision'))
+
+
+@socketio.on('play_again_same')
+@guarded
+def restart(data):
+    room, _ = bound(data, host=True)
+    with room.lock:
+        m = room.manager
+        if not m.game or m.game.phase != 'over' or data.get('round_id') != m.round_id:
+            raise ValueError('The round must finish before starting another.')
+        m.restart_same_players()
+        for seat in set(room.connections.values()): m.on_human_joined(seat)
+        socketio.emit('game_restarted', {'url': f'/room/{room.code}'}, to=room.code)
+
+
+@socketio.on('play_again')
+@guarded
+def return_lobby(data):
+    room, _ = bound(data, host=True)
+    with room.lock:
+        m = room.manager
+        if not m.game or m.game.phase != 'over' or data.get('round_id') != m.round_id:
+            raise ValueError('The round must finish before returning to the lobby.')
+        players = m.lobby_players.copy()
+        m.reset()
+        m.lobby_players = players
+        socketio.emit('return_to_lobby', {'url': f'/room/{room.code}'}, to=room.code)
+
+
+@socketio.on('disconnect')
+def disconnect(reason=None):
+    unbind()
+    registry.rates.pop(request.sid, None)
+
+
+@socketio.on('leave_table')
+@guarded
+def leave_table(data):
+    room, seat = bound(data)
+    with room.lock:
+        if room.manager.game_active: raise ValueError('Your seat stays reserved until the round ends.')
+        identity = session['identity']
+        room.manager.remove_lobby_player(seat)
+        del room.owners[identity]
+        room.disconnected_since.pop(seat, None)
+        for sid, connected_seat in list(room.connections.items()):
+            if connected_seat != seat: continue
+            socketio.emit('seat_left', {}, to=sid)
+            leave_room(room.code, sid=sid)
+            leave_room(f'{room.code}:seat:{seat}', sid=sid)
+            room.connections.pop(sid, None)
+            registry.bindings.pop(sid, None)
+        if room.host == identity: room.host = next(iter(room.owners), None)
+        broadcast(room)
+
+
+@socketio.on('get_recovery_state')
+@guarded
+def get_recovery_state(data):
+    room, _ = bound(data)
+    with room.lock: emit('recovery_state', room.recovery())
+
+
+def active_round(room, data):
+    if not room.manager.game or room.manager.game.phase == 'over' or data.get('round_id') != room.manager.round_id:
+        raise ValueError('This recovery option is no longer available for that round.')
+
+
+@socketio.on('cover_disconnected')
+@guarded
+def cover_disconnected(data):
+    room, _ = bound(data, host=True)
+    with room.lock:
+        active_round(room, data)
+        seat = data.get('player_id')
+        remaining = room.disconnect_remaining(seat)
+        if remaining is None: raise ValueError('That player is connected again.')
+        if remaining > 0: raise ValueError('Give your friend 30 seconds to reconnect before enabling bot cover.')
+        room.manager.cover_disconnected_player(seat)
+
+
+@socketio.on('recover_bot')
+@guarded
+def recover_bot(data):
+    room, _ = bound(data, host=True)
+    with room.lock:
+        active_round(room, data)
+        room.manager.recover_bot(data.get('error_id'), data.get('mode'))
+
+
+@socketio.on('claim_host')
+@guarded
+def claim_host(data):
+    room, _ = bound(data)
+    with room.lock:
+        if data.get('round_id') != room.manager.round_id: raise ValueError('That room state is out of date.')
+        remaining = room.disconnect_remaining(room.owners.get(room.host))
+        if remaining is None or remaining > 0: raise ValueError('The host must be disconnected for 30 seconds before another player takes hosting.')
+        room.host = session['identity']
+        room.manager.recovery_notice='A connected player took over hosting after the previous host disconnected.'
+        broadcast(room)
+
+
+# Chat errors are isolated from game decision errors and never log message text.
+def chat_guarded(fn):
+    @wraps(fn)
+    def handler(data=None):
+        try:
+            if not isinstance(data, dict): raise ValueError('Invalid chat request.')
+            return fn(data)
+        except (ValueError, TypeError, KeyError) as exc:
+            message = str(exc) if isinstance(exc, ValueError) else 'Invalid chat request.'
+            emit('chat_error', {'message': message})
+            return {'ok': False, 'error': message}
+    return handler
+
+
+def chat_member(room, seat):
+    # Revalidate inside the room lock so a simultaneous leave cannot keep access.
+    player = room.manager.lobby_players.get(seat)
+    if (room.owners.get(session.get('identity')) != seat or
+        room.connections.get(request.sid) != seat or not player or player['type'] != 'human'):
+        raise ValueError('Only a seated human can use this table chat.')
+    return player
+
+
+@socketio.on('get_chat_history')
+@chat_guarded
+def get_chat_history(data):
+    if not registry.allow(request.sid): raise ValueError('Wait a moment before refreshing chat.')
+    room, seat = bound(data)
+    with room.lock:
+        chat_member(room, seat)
+        emit('chat_history', room.chat.history())
+
+
+@socketio.on('chat_send')
+@chat_guarded
+def chat_send(data):
+    if set(data) - {'room_code', 'text', 'client_message_id'}:
+        raise ValueError('The server supplies the chat sender and timestamp.')
+    room, seat = bound(data)
+    with room.lock:
+        player = chat_member(room, seat)
+        message, duplicate = room.chat.send(seat, player['name'], data.get('text'), data.get('client_message_id'))
+        if not duplicate: socketio.emit('chat_message', message, to=room.code)
+        return {'ok': True, 'message': message, 'duplicate': duplicate}

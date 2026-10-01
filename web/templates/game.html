@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cambio</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="game-body">
+    <div class="game-container">
+        <div class="game-header">
+            <div class="game-title">Cambio <small>House rules</small></div>
+            <div id="turn-indicator" class="turn-indicator waiting">Connecting...</div>
+        </div>
+
+        <div class="room-toolbar"><a href="/room/{{ room_code }}">Table {{ room_code }}</a><span id="connection-status" role="status">Connecting…</span><button id="invite-button" class="btn btn-secondary">Copy invite</button></div>
+        <div id="presence" class="presence" role="status"></div>
+        <div id="table-error" role="alert"></div>
+        <details class="recovery-policy"><summary>Connection &amp; recovery policy</summary><p>Disconnected seats wait 30 seconds. The host may then choose a temporary bot; the returning player automatically reclaims their seat. Completed moves stay in play. If the host is offline for 30 seconds, another player may choose to take over hosting. Nothing changes automatically.</p></details>
+        <section id="recovery-panel" class="recovery-panel hidden" aria-label="Table recovery" aria-live="polite"></section>
+        <div id="cambio-banner" class="cambio-banner hidden"></div>
+
+        <details class="rules-summary"><summary>Rules for this table</summary><p>The discard pile starts empty. Draw from the deck only. Only discarding the drawn card offers a power; you may use it or skip it. 7/8: peek own; 9/10: peek opponent; J/Q: swap any two; black K: select your card and an opponent’s, peek at both, then optionally swap. Red K: −1, Joker: 0, A: 1, J/Q/black K: 10. Snap known matching ranks after turns, then choose whether to call Cambio. Each opponent gets one final turn. Lowest hand wins; ties draw. No caller bonus.</p></details>
+        <!-- Opponents -->
+        <div id="opponents-area" class="opponents-area"></div>
+
+        <!-- Table center: deck + discard -->
+        <div class="table-center">
+            <div class="pile-group">
+                <div class="card card-back deck-card">
+                    <span class="deck-count" id="deck-count">0</span>
+                </div>
+                <div class="pile-label">Deck</div>
+            </div>
+            <div class="pile-group">
+                <div class="card discard-card empty" id="discard-pile">
+                    <span class="empty-label">Empty</span>
+                </div>
+                <div class="pile-label">Discard</div>
+            </div>
+        </div>
+
+        <!-- Your hand -->
+        <div class="your-section">
+            <div class="your-label" id="hand-label">Your Hand</div>
+            <div id="your-hand" class="hand-grid"></div>
+        </div>
+
+        <!-- Prompt area -->
+        <div id="prompt-area" class="prompt-area hidden">
+            <div id="prompt-text" class="prompt-text"></div>
+            <div id="prompt-buttons" class="prompt-buttons"></div>
+        </div>
+
+        <!-- Game log -->
+        <div class="log-section">
+            <div class="log-title">Game Log</div>
+            <p class="log-help">Card positions: top row 2 · 3, bottom row 0 · 1. Swaps show both positions; hidden cards stay private. After a snap, higher positions shift down.</p>
+            <div id="game-log" class="game-log"></div>
+        </div>
+
+        <!-- Game over overlay -->
+        <div id="game-over" class="game-over-overlay hidden">
+            <div class="game-over-panel">
+                <h2 class="go-title">Game Over</h2>
+                <div id="game-over-results"></div>
+                <p id="host-result-note" hidden>The host will start the next round or return everyone to the lobby.</p>
+                <div class="go-buttons">
+                    <button class="btn btn-primary" onclick="playAgainSame()">Deal another round</button>
+                    <button class="btn btn-secondary" onclick="playAgain()">Return to lobby</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <aside id="table-chat" class="table-chat" aria-label="Human table chat">
+        <button id="chat-toggle" class="chat-toggle" aria-expanded="false" aria-controls="chat-panel">Table chat <span id="chat-unread" class="chat-unread" hidden aria-live="polite"></span></button>
+        <section id="chat-panel" class="chat-panel" hidden>
+            <div class="chat-heading"><strong>Say it at the table</strong><span>Human players only · Bots don’t read chat</span></div>
+            <p class="chat-retention">Visible to seated players. The latest 100 messages stay with this room until it expires or the server restarts.</p>
+            <div id="chat-messages" class="chat-messages" role="log" aria-label="Chat messages" aria-live="off" aria-relevant="additions text"><p class="chat-empty">No messages yet. Say hello.</p></div>
+            <form id="chat-form" class="chat-form">
+                <label for="chat-input">Message your table</label>
+                <textarea id="chat-input" maxlength="500" rows="2" placeholder="Good luck, everyone!" aria-describedby="chat-help" disabled></textarea>
+                <div class="chat-form-actions"><span id="chat-help">Enter to send · Shift + Enter for a new line</span><span id="chat-count">0/500</span><button id="chat-send" class="btn btn-primary" type="submit" disabled>Send</button></div>
+                <p id="chat-status" class="chat-status" role="status">Connecting to table chat…</p>
+            </form>
+        </section>
+    </aside>
+    <script src="/static/vendor/socket.io.min.js"></script>
+    <script>const PLAYER_ID = {{ player_id | tojson }}; const ROOM_CODE = {{ room_code | tojson }};</script>
+    <script src="/static/js/house.js"></script>
+    <script src="/static/js/recovery.js"></script>
+    <script src="/static/js/chat.js"></script>
+</body>
+</html>
