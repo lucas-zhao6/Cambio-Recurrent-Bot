@@ -169,7 +169,8 @@ def add_bot(data):
         kind, name = data.get('type', 'rollout_baseline'), data.get('name', '')
         if kind == 'distilled_student' and not student_status()['available']:
             raise ValueError('Distilled student: ' + student_status()['message'])
-        if kind not in BOT_TYPES: raise ValueError('Friends join using the room link. Choose a bot here.')
+        if kind not in app.config.get('CAMBIO_ALLOWED_BOT_TYPES', BOT_TYPES):
+            raise ValueError('Choose a bot style available in this lobby. Friends join using the room link.')
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 20: raise ValueError('Use a bot name between 1 and 20 characters.')
         room.manager.add_lobby_player(secrets.token_hex(12), name.strip(), kind)
         broadcast(room)
