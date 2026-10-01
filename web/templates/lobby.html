@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0{% if mobile_preview %}, viewport-fit=cover, interactive-widget=resizes-content{% endif %}">
     <title>Cambio · A table for friends</title>
     <link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/house.css"><link rel="stylesheet" href="/static/css/lobby.css">
 </head>
-<body class="lobby-body">
+<body class="lobby-body{% if mobile_preview %} lobby-preview{% endif %}">
 <div class="lobby-container">
     <a href="/" class="game-title lobby-brand"><span class="brand-mark" aria-hidden="true">♧</span><span class="brand-copy">cambio<small>A little luck. A good memory.</small></span></a>
     <main class="lobby-panel">
@@ -27,7 +27,7 @@
                 <div id="player-list" class="player-list"></div>
                 <form id="bot-form" class="add-player-form hidden">
                     <label class="lobby-field" for="player-name">Bot name<input id="player-name" maxlength="20" value="Robin"></label>
-                    <label class="lobby-field" for="player-type">Bot style<select id="player-type"><option value="rollout_baseline">Belief Rollout · default</option><option value="balanced">Balanced · quick</option><option value="aggressive">Aggressive · quick</option><option value="cautious">Cautious · quick</option><option value="tree">Tree Search · experimental</option><option value="distilled_student" {% if not student_status.available %}disabled{% endif %}>Distilled student (experimental){% if not student_status.available %} · unavailable{% endif %}</option></select>{% if not student_status.available %}<small class="student-unavailable">Distilled student requires the optional server runtime.</small>{% endif %}</label>
+                    <label class="lobby-field" for="player-type">Bot style<select id="player-type">{% if mobile_preview %}<option value="distilled_student" {% if not student_status.available %}disabled{% else %}selected{% endif %}>OPD · default · ⭐⭐⭐⭐⭐</option><option value="rollout_baseline" {% if web_bot_default == 'rollout_baseline' %}selected{% endif %}>Belief Rollout · ⭐⭐⭐⭐</option><option value="tree">Tree Search · ⭐⭐⭐</option><option value="balanced">Base (balanced) · ⭐⭐</option><option value="aggressive">Base (aggressive) · ⭐⭐</option><option value="cautious">Base (cautious) · ⭐⭐</option>{% else %}<option value="rollout_baseline">Belief Rollout · default</option><option value="balanced">Balanced · quick</option><option value="aggressive">Aggressive · quick</option><option value="cautious">Cautious · quick</option><option value="tree">Tree Search · experimental</option><option value="distilled_student" {% if not student_status.available %}disabled{% endif %}>Distilled student (experimental){% if not student_status.available %} · unavailable{% endif %}</option>{% endif %}</select>{% if not student_status.available %}<small class="student-unavailable">{% if mobile_preview %}OPD unavailable here. Belief Rollout is selected.{% else %}Distilled student requires the optional server runtime.{% endif %}</small>{% endif %}</label>
                     <p id="student-note" class="student-note" hidden>{{ student_status.message }}</p><button id="add-btn" type="submit">Add a bot</button>
                 </form>
                 <p class="privacy-note">Connection policy: after 30 seconds offline, the host may choose temporary bot cover for a player. Returning players reclaim their seats. If the host disconnects, another player may choose to take over hosting after 30 seconds. Nothing changes automatically.</p><div id="lobby-recovery" class="privacy-note" role="status"></div><div class="lobby-actions"><button id="start-btn" disabled>Deal the cards</button><p id="lobby-msg" class="lobby-msg"></p><button id="leave-btn" class="btn btn-muted" type="button">Leave table</button></div>
@@ -40,4 +40,5 @@
 <script src="/static/vendor/socket.io.min.js"></script>
 <script>const INITIAL_ROOM = {{ room_code | tojson }};</script>
 <script src="/static/js/lobby.js"></script>
+{% if mobile_preview %}<script src="/static/js/lobby-preview.js"></script>{% endif %}
 </body></html>

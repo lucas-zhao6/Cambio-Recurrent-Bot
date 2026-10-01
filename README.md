@@ -10,14 +10,14 @@ restart. Required service variables are `CAMBIO_PUBLIC_ORIGIN` (an HTTPS origin)
 and a stable `CAMBIO_SECRET_KEY` supplied privately through Railway variables.
 Health endpoint: `/healthz`. Railway supplies `PORT`.
 
-Belief Rollout remains the default. Tree Search and Distilled student are
-experimental choices. The original frozen student checkpoint is verified by
-SHA-256 before serving traffic; no training runs inside this service.
+The approved responsive UI is enabled by the production entrypoint. OPD (the
+original frozen student) is the default. The picker is ordered OPD, Belief Rollout,
+Tree Search, then the three Base styles. The original frozen student checkpoint
+is verified by SHA-256 before serving traffic; no training runs inside this service.
 
 `MANIFEST.json` identifies the reviewed runtime snapshot. The application derives
 from https://github.com/HannahHughes30/cambio.ai and the local CambioBot work.
 This private deployment snapshot does not grant a new license to upstream code.
 
-Disable automatic deployments initially; coordinate maintenance after matches
-finish. Do not add replicas or enable worker recycling. Apply resource controls
-only to Cambio, never to the shared Railway workspace or YalieSearch.
+Coordinate deployments after matches finish; each restart clears active rooms.
+Do not add replicas or enable worker recycling. Apply resource controls only to Cambio, never to the shared Railway workspace or YalieSearch.

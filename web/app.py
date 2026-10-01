@@ -35,7 +35,19 @@ def headers(response):
 
 @app.context_processor
 def optional_bot_status():
-    return {'student_status': student_status()}
+    status = student_status()
+    return {'student_status': status, 'mobile_preview': reviewed_ui_enabled(),
+            'web_bot_default': web_bot_default(status)}
+
+
+def reviewed_ui_enabled():
+    return app.config.get('CAMBIO_REVIEWED_UI', False) or os.environ.get('CAMBIO_MOBILE_PREVIEW') == '1'
+
+
+def web_bot_default(status=None):
+    if reviewed_ui_enabled() and (status or student_status())['available']:
+        return 'distilled_student'
+    return 'rollout_baseline'
 
 
 @app.get('/')
@@ -166,7 +178,7 @@ def add_bot(data):
     with room.lock:
         if room.manager.game_active: raise ValueError('Wait until the round ends.')
         if len(room.manager.lobby_players) >= 6: raise ValueError('This table is full (6 seats).')
-        kind, name = data.get('type', 'rollout_baseline'), data.get('name', '')
+        kind, name = data.get('type', web_bot_default()), data.get('name', '')
         if kind == 'distilled_student' and not student_status()['available']:
             raise ValueError('Distilled student: ' + student_status()['message'])
         if kind not in app.config.get('CAMBIO_ALLOWED_BOT_TYPES', BOT_TYPES):

@@ -61,7 +61,7 @@
     toggle.onclick = () => {
         panel.hidden = !panel.hidden; toggle.setAttribute('aria-expanded', String(isOpen()));
         list.setAttribute('aria-live', isOpen() ? 'polite' : 'off');
-        if (isOpen()) {markRead(); updateUnread(); list.scrollTop = list.scrollHeight; if (ready) input.focus();}
+        if (isOpen()) {markRead(); updateUnread(); list.scrollTop = list.scrollHeight; if (ready && !document.body.classList.contains('mobile-table-preview')) input.focus();}
     };
     input.addEventListener('input', controls);
     input.addEventListener('keydown', event => {

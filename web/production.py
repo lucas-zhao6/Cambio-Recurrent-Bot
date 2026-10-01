@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-PUBLIC_BOT_TYPES = ('rollout_baseline', 'balanced', 'aggressive', 'cautious', 'tree', 'distilled_student')
+PUBLIC_BOT_TYPES = ('distilled_student', 'rollout_baseline', 'tree', 'balanced', 'aggressive', 'cautious')
 
 
 def settings(environ=None):
@@ -37,7 +37,8 @@ def configure(app, socketio, registry, *, environ=None, warm_student=True):
                       SESSION_COOKIE_NAME='__Host-cambio', SESSION_COOKIE_PATH='/',
                       SESSION_COOKIE_DOMAIN=None, TRUSTED_HOSTS=[config['host'], 'healthcheck.railway.app'],
                       CAMBIO_MAX_CONNECTIONS=config['MAX_CONNECTIONS'],
-                      CAMBIO_ALLOWED_BOT_TYPES=PUBLIC_BOT_TYPES)
+                      CAMBIO_ALLOWED_BOT_TYPES=PUBLIC_BOT_TYPES,
+                      CAMBIO_REVIEWED_UI=True)
     # Railway terminates TLS. Trust one protocol hop, never forwarded host/IP.
     # Direct container access must stay private to Railway's edge.
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=0, x_proto=1, x_host=0, x_port=0, x_prefix=0)
