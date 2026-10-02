@@ -151,6 +151,7 @@ button:disabled { opacity:.45; }
 .room-toolbar a { color:var(--green); text-decoration:none; font-weight:600; letter-spacing:1px; }
 .room-toolbar #connection-status { color:var(--muted); flex:1; }
 .room-toolbar .btn { padding:8px 12px; }
+button.btn-end-table { background:#f5e5df; color:#863f32; border:1px solid #bf8171; }
 .presence { color:var(--muted); font-size:11px; line-height:1.7; margin-bottom:16px; overflow-wrap:anywhere; }
 #table-error { color:#a54334; font-size:13px; line-height:1.6; margin-bottom:12px; }
 #table-error:empty { display:none; }

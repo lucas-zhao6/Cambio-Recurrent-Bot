@@ -13,7 +13,7 @@
             <div id="turn-indicator" class="turn-indicator waiting">Connecting...</div>
         </div>
 
-        <div class="room-toolbar"><a href="/room/{{ room_code }}">Table {{ room_code }}</a><span id="connection-status" role="status">Connecting…</span><button id="invite-button" class="btn btn-secondary">Copy invite</button></div>
+        <div class="room-toolbar"><a href="/room/{{ room_code }}">Table {{ room_code }}</a><span id="connection-status" role="status">Connecting…</span><button id="invite-button" class="btn btn-secondary">Copy invite</button><button type="button" class="btn btn-end-table" data-end-table hidden>End table</button></div>
         <div id="presence" class="presence" role="status"></div>
         <div id="table-error" role="alert"></div>
         <details class="recovery-policy"><summary>Connection &amp; recovery policy</summary><p>Disconnected seats wait 30 seconds. The host may then choose a temporary bot; the returning player automatically reclaims their seat. Completed moves stay in play. If the host is offline for 30 seconds, another player may choose to take over hosting. Nothing changes automatically.</p></details>
@@ -68,6 +68,7 @@
                 <div class="go-buttons">
                     <button class="btn btn-primary" onclick="playAgainSame()">Deal another round</button>
                     <button class="btn btn-secondary" onclick="playAgain()">Return to lobby</button>
+                    <button type="button" class="btn btn-end-table" data-end-table hidden>End table</button>
                 </div>
             </div>
         </div>
@@ -93,5 +94,6 @@
     <script src="/static/js/recovery.js"></script>
     <script src="/static/js/chat.js"></script>
     {% if mobile_preview %}<script src="/static/js/card-preview.js"></script><script src="/static/js/table-preview.js"></script>{% endif %}
+    <script src="/static/js/room-lifecycle.js"></script>
 </body>
 </html>

@@ -5,6 +5,8 @@ import secrets
 import math
 import threading
 import time
+import atexit
+import logging
 
 from web.house_manager import HouseManager
 from web.chat import RoomChat
@@ -16,12 +18,13 @@ DISCONNECT_GRACE_SECONDS = 30
 class RoomTransport:
     def __init__(self, socketio, code):
         self.socketio, self.code = socketio, code
+        self.closed = False
 
     def emit(self, event, data, room=None):
-        self.socketio.emit(event, data, to=f'{self.code}:seat:{room}')
+        if not self.closed: self.socketio.emit(event, data, to=f'{self.code}:seat:{room}')
 
     def emit_public(self, event, data):
-        self.socketio.emit(event, data, to=self.code)
+        if not self.closed: self.socketio.emit(event, data, to=self.code)
 
 
 @dataclass
@@ -31,7 +34,8 @@ class Room:
     manager: HouseManager
     owners: dict = field(default_factory=dict)  # opaque browser identity -> seat
     connections: dict = field(default_factory=dict)  # socket -> seat
-    touched: float = field(default_factory=time.monotonic)
+    touched: float = field(default_factory=time.monotonic)  # last meaningful human activity
+    closed: bool = False
     disconnected_since: dict = field(default_factory=dict)
     grace_seconds: int = DISCONNECT_GRACE_SECONDS
     chat: RoomChat = field(default_factory=RoomChat)
@@ -75,41 +79,99 @@ class Room:
 
 
 class RoomRegistry:
-    def __init__(self, socketio, max_rooms=100, ttl=21600):
+    def __init__(self, socketio, max_rooms=100, ttl=1800, *, clock=time.monotonic):
         self.socketio, self.max_rooms, self.ttl = socketio, max_rooms, ttl
+        self.clock = clock
         self.rooms = {}
         self.bindings = {}  # socket -> (room code, identity, seat)
         self.rates = {}
         self.lock = threading.RLock()
+        self._sweeper = None
+        self._stop = threading.Event()
+
+    def activity(self, room):
+        # All transport mutations use registry -> room lock order. Bot computation
+        # never takes the registry lock and runs outside the manager's room lock.
+        with self.lock, room.lock:
+            if room.closed or self.rooms.get(room.code) is not room:
+                raise ValueError('This table has closed. Create or join another table.')
+            room.touched = self.clock()
+
+    def close(self, room, reason):
+        with self.lock, room.lock:
+            if room.closed or self.rooms.get(room.code) is not room: return False
+            room.closed = True
+            room.manager.socketio.closed = True
+            # reset invalidates both the round and control epoch of in-flight bots.
+            room.manager.reset()
+            sids = set(room.connections) | {sid for sid, b in self.bindings.items() if b[0] == room.code}
+            for sid in sids:
+                self.socketio.emit('room_closed', {'code':room.code, 'reason':reason}, to=sid)
+                binding = self.bindings.pop(sid, None)
+                seat = room.connections.get(sid) or (binding[2] if binding else None)
+                self.socketio.server.leave_room(sid, room.code, namespace='/')
+                if seat: self.socketio.server.leave_room(sid, f'{room.code}:seat:{seat}', namespace='/')
+            room.connections.clear()
+            room.owners.clear()
+            room.disconnected_since.clear()
+            room.chat = RoomChat()
+            room.host = None
+            del self.rooms[room.code]
+            return True
+
+    def sweep(self):
+        with self.lock:
+            now = self.clock()
+            return sum(self.close(room, 'inactive') for room in list(self.rooms.values())
+                       if now - room.touched >= self.ttl)
+
+    def start_sweeper(self, interval=60):
+        with self.lock:
+            if self._sweeper and self._sweeper.is_alive(): return
+            if interval <= 0: raise ValueError('Sweep interval must be positive.')
+            self._stop.clear()
+            def run():
+                while not self._stop.wait(interval):
+                    try: self.sweep()
+                    except Exception: logging.getLogger(__name__).exception('Room cleanup failed')
+            self._sweeper = threading.Thread(target=run, name='cambio-room-cleanup', daemon=True)
+            self._sweeper.start()
+            atexit.register(self.stop_sweeper)
+
+    def stop_sweeper(self):
+        self._stop.set()
+        worker = self._sweeper
+        if worker and worker is not threading.current_thread(): worker.join(timeout=2)
 
     def create(self, identity, name):
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 20:
             raise ValueError('Use a name between 1 and 20 characters.')
         with self.lock:
-            now = time.monotonic()
-            for code, room in list(self.rooms.items()):
-                if not room.connections and now - room.touched > self.ttl:
-                    room.manager.reset()
-                    del self.rooms[code]
+            self.sweep()
             if len(self.rooms) >= self.max_rooms:
                 raise ValueError('The server is full. Please try later.')
             alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
             while True:
                 code = ''.join(secrets.choice(alphabet) for _ in range(6))
                 if code not in self.rooms: break
-            room = Room(code, identity, HouseManager(RoomTransport(self.socketio, code)))
+            room = Room(code, identity, HouseManager(RoomTransport(self.socketio, code)), touched=self.clock())
             self.rooms[code] = room
             self.claim(room, identity, name)
             return room
 
     def get(self, code):
         if not isinstance(code, str): raise ValueError('Enter a room code.')
-        room = self.rooms.get(code.upper().strip())
-        if not room: raise ValueError('Room not found or expired. Check the code or create a table.')
-        return room
+        with self.lock:
+            room = self.rooms.get(code.upper().strip())
+            if room and self.clock() - room.touched >= self.ttl:
+                self.close(room, 'inactive')
+                room = None
+            if not room or room.closed: raise ValueError('Room not found or expired. Check the code or create a table.')
+            return room
 
     def claim(self, room, identity, name):
-        with room.lock:
+        with self.lock, room.lock:
+            if self.get(room.code) is not room: raise ValueError('This table has closed.')
             if identity in room.owners: return room.owners[identity]
             if room.manager.game_active: raise ValueError('This round has already started. Join after the host returns to the lobby.')
             if len(room.manager.lobby_players) >= 6: raise ValueError('This table is full (6 seats).')
@@ -118,6 +180,7 @@ class RoomRegistry:
             seat = secrets.token_hex(12)
             room.manager.add_lobby_player(seat, name.strip(), 'human')
             room.owners[identity] = seat
+            self.activity(room)
             return seat
 
     def allow(self, sid):

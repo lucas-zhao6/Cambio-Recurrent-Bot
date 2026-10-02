@@ -75,6 +75,7 @@
         const sent = attempt;
         sending = true; status.textContent = 'Sending…'; controls();
         socket.timeout(8000).emit('chat_send', {room_code:ROOM_CODE, ...sent}, (error,result) => {
+            if(window.cambioRoomClosed)return;
             sending = false;
             if (error || !result?.ok) {
                 status.textContent = error ? 'Not confirmed. Your draft is kept; retry when connected.' : result.error;

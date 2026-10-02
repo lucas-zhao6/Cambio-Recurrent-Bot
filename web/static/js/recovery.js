@@ -69,7 +69,7 @@ socket.on('recovery_state', data => {
 });
 socket.on('disconnect', () => {clearTimeout(recoveryRefresh); renderRecovery();});
 socket.on('house_state', state => {if (state.phase === 'over') renderRecovery();});
-setInterval(() => {
+const recoveryTicker=setInterval(() => {
     const elapsed = Math.floor((performance.now() - recoveryReceivedAt) / 1000);
     recoveryPanel.querySelectorAll('[data-remaining]').forEach(clock => {
         const remaining = Math.max(0, Number(clock.dataset.remaining) - elapsed);

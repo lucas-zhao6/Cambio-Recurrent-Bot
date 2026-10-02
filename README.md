@@ -21,3 +21,8 @@ This private deployment snapshot does not grant a new license to upstream code.
 
 Coordinate deployments after matches finish; each restart clears active rooms.
 Do not add replicas or enable worker recycling. Apply resource controls only to Cambio, never to the shared Railway workspace or YalieSearch.
+
+Rooms expire after 30 minutes without meaningful human activity, even if tabs
+remain connected. A host can use End table to close immediately for everyone.
+Polling, automatic draws, bot moves, and reconnects do not extend the timeout.
+Cleanup runs every minute and before room creation/access; the cap remains eight.

@@ -249,6 +249,7 @@ class HouseManager:
                 return
             self._broadcast()
             self._launch()
+            return True
 
     def _drive(self,round_id):
         epoch=None
