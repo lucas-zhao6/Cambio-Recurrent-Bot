@@ -1,0 +1,5 @@
+.cambio-card-face{display:grid;grid-template-rows:var(--card-rank-height,24px) var(--card-suit-size,16px);gap:var(--card-face-gap,4px);justify-items:center;align-items:center;color:inherit;pointer-events:none}
+.cambio-card-rank{display:flex;align-items:center;justify-content:center;min-width:2ch;height:var(--card-rank-height,24px);font:normal var(--card-rank-size,23px)/1 "Times New Roman",Times,serif;font-variant-numeric:lining-nums tabular-nums;letter-spacing:0;text-align:center;color:inherit}
+.cambio-card-suit{display:block;width:var(--card-suit-size,16px);height:var(--card-suit-size,16px);margin:0;padding:0;color:inherit}
+.cambio-card-suit svg{display:block;width:100%;height:100%;fill:currentColor}
+.cambio-card-joker .cambio-card-rank{font-size:var(--card-joker-size,16px);letter-spacing:-.03em}

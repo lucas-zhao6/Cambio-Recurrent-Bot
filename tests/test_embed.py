@@ -1,0 +1,73 @@
+"""Production embed routing, frame boundaries, and unchanged private seats."""
+from pathlib import Path
+import hashlib
+import pytest
+
+from web.app import app, socketio, registry
+from web.production import configure
+from web.embed import install_embed
+from web.student_policy import CHECKPOINT_SHA256
+
+configure(app, socketio, registry, environ={
+    'CAMBIO_SECRET_KEY': 'local-tests-only-not-a-production-secret-12345',
+    'CAMBIO_PUBLIC_ORIGIN': 'https://cambio.lucas-zhao.com',
+})
+install_embed(app)
+BASE = 'https://cambio.lucas-zhao.com'
+
+
+def test_embed_is_only_frameable_page():
+    client = app.test_client()
+    response = client.get('/embed', base_url=BASE)
+    assert response.status_code == 200
+    assert 'X-Frame-Options' not in response.headers
+    assert response.headers['Content-Security-Policy'] == (
+        "frame-ancestors 'self' https://lucas-zhao.com https://www.lucas-zhao.com")
+    cookie = response.headers['Set-Cookie']
+    assert all(value in cookie for value in ['__Host-cambio=', 'Secure', 'HttpOnly', 'SameSite=Lax'])
+    for path in ['/', '/healthz', '/room/INVALID']:
+        response = client.get(path, base_url=BASE)
+        assert response.headers['X-Frame-Options'] == 'DENY'
+    assert client.get('/embed-assets/../../app.py', base_url=BASE).status_code == 404
+    assert client.get('/static/embed/index.html', base_url=BASE).headers['X-Frame-Options'] == 'DENY'
+
+
+@pytest.mark.parametrize('asset', ['table.js','table.css','motion.js','playback.js','card-face.js','card-face.css'])
+def test_embed_assets(asset):
+    assert app.test_client().get('/embed-assets/' + asset, base_url=BASE).status_code == 200
+
+
+def test_other_origins_cannot_use_game_transport():
+    for origin in ['https://evil.example', 'https://lucas-zhao.com']:
+        result = app.test_client().get('/socket.io/?EIO=4&transport=polling', base_url=BASE,
+                                      headers={'Origin': origin})
+        assert result.status_code == 400  # Only the iframe's own game origin connects.
+
+
+def test_two_embed_visitors_have_private_opd_tables():
+    clients, rooms = [], []
+    try:
+        for _ in range(2):
+            http = app.test_client(); http.get('/embed', base_url=BASE)
+            client = socketio.test_client(app, flask_test_client=http,
+                                         headers={'Host':'cambio.lucas-zhao.com'})
+            assert client.is_connected(); clients.append(client)
+            client.emit('create_room', {'name':'You'})
+            room = next(item['args'][0] for item in client.get_received() if item['name']=='room_joined')
+            rooms.append(room)
+            client.emit('add_player', {'room_code':room['code'], 'name':'OPD Student', 'type':'distilled_student'})
+            client.get_received()
+            client.emit('start_game', {'room_code':room['code']}); client.get_received()
+            client.emit('join_game', {'room_code':room['code']})
+            state = next(item['args'][0] for item in client.get_received() if item['name']=='house_state')
+            assert len(state['opponents']) == 1 and state['opponents'][0]['name'] == 'OPD Student'
+            assert sum(c['known'] for c in state['own_hand']) == 2
+            assert not any(c['known'] for c in state['opponents'][0]['cards'])
+        assert rooms[0]['code'] != rooms[1]['code']
+        clients[0].emit('decision', {'room_code':rooms[1]['code'], 'decision':{'kind':'draw'}})
+        assert any(item['name']=='error' for item in clients[0].get_received())
+    finally:
+        for client, room in zip(clients,rooms):
+            client.emit('leave_table', {'room_code':room['code']})
+            if client.is_connected(): client.disconnect()
+    assert hashlib.sha256(Path('benchmarks/distillation-pilot-v1/student.pt').read_bytes()).hexdigest() == CHECKPOINT_SHA256

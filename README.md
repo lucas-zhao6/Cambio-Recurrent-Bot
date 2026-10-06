@@ -26,3 +26,17 @@ Rooms expire after 30 minutes without meaningful human activity, even if tabs
 remain connected. A host can use End table to close immediately for everyone.
 Polling, automatic draws, bot moves, and reconnects do not extend the timeout.
 Cleanup runs every minute and before room creation/access; the cap remains eight.
+
+## Portfolio embed
+
+`/embed` serves a guided two-player game against the original OPD Student. It
+uses the same authenticated room/seat transport and frozen CPU policy as the
+full game. `/embed-assets/*` serves its dedicated interface assets. Only the
+embed document permits framing, restricted to `lucas-zhao.com`,
+`www.lucas-zhao.com`, and this service itself. Other pages retain frame denial;
+Socket.IO remains restricted to the game origin. No wildcard CORS, cookie,
+engine, model, capacity, or deployment settings are changed.
+
+The source of the embed interface is `assets/cambio/embed` in the portfolio
+repository. Copy those files into `web/static/embed` when releasing updates.
+Run `python -m pytest tests/test_embed.py -q` in the game runtime before release.
