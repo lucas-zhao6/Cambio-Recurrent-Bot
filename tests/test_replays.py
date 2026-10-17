@@ -5,7 +5,7 @@ import time
 import zlib
 from dataclasses import asdict
 import pytest
-from custom_game.engine import Action
+from custom_game.engine import Action, RULES_VERSION
 from tests.visibility_support import manager, Client, server, errors
 from web.replays import ReplayStore, ReplayRecorder, read_records
 
@@ -50,7 +50,7 @@ def test_names_and_identifiers_never_persist_and_truth_separate(tmp_path):
     m._step(Action('draw'));m._broadcast()
     saved=frames(m.replay.store)
     assert saved[0]['event']=='start'
-    assert saved[0]['data']['rules']=='house-v1.3'
+    assert saved[0]['data']['rules']==RULES_VERSION
     assert saved[0]['data']['source_sha256']['custom_game/engine.py']
     for f in saved:
         for obs in f.get('observations',[]):

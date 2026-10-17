@@ -26,3 +26,21 @@ test('hiding own and opponent cards removes face markup, accessible labels and d
   assert.doesNotMatch(JSON.stringify(nodes),/PRIVATE_RANK|PRIVATE_SUIT|card-face/);
   assert.match(JSON.stringify(nodes),/unknown card/);
 });
+
+test('growing hands retain every position in stable grid order and accessible scroll regions',()=>{
+  const nodes={'your-hand':new Element(),'opponents-area':new Element()};
+  const ctx={document:{getElementById:id=>nodes[id],createElement:()=>new Element()},getSuitClass:()=>'',getSuitSymbol:s=>s};
+  vm.createContext(ctx);
+  vm.runInContext(source.slice(source.indexOf('function labelCard('),source.indexOf('function submitAction('))+
+    source.slice(source.indexOf('function renderOpponents('),source.indexOf('function buildPromptCard(')),ctx);
+  for(const count of [4,5,6,7,12,49]){
+    const cards=Array.from({length:count},(_,position)=>({position,known:false}));
+    ctx.renderHand(cards);ctx.renderOpponents([{index:1,name:'Other',hand_size:count,cards}]);
+    const own=nodes['your-hand'];const opp=nodes['opponents-area'].children[0].children[0];
+    assert.equal(own.children.length,count);assert.equal(opp.children.length,count);
+    assert.deepEqual(own.children.map(c=>c.dataset.position),count===4?[2,3,0,1]:[2,3,4,0,1,...Array.from({length:count-5},(_,i)=>i+5)]);
+    assert.equal(own.tabIndex,count>6?0:-1);
+    assert.equal(/Scroll for more/.test(own.attributes['aria-label']),count>6);
+    assert.doesNotMatch(JSON.stringify(nodes),/card-face/);
+  }
+});

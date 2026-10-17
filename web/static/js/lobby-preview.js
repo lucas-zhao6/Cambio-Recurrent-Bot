@@ -9,7 +9,7 @@
  document.querySelector('.lobby-container').append(info);
  document.querySelectorAll('.privacy-note:not(#lobby-recovery)').forEach(p=>p.hidden=true);
  const linkDetails=document.querySelector('.invite-link-details');
- const labels={distilled_student:'OPD · default · ⭐⭐⭐⭐⭐',rollout_baseline:'Belief Rollout · ⭐⭐⭐⭐',tree:'Tree Search · ⭐⭐⭐',balanced:'Base (balanced) · ⭐⭐',aggressive:'Base (aggressive) · ⭐⭐',cautious:'Base (cautious) · ⭐⭐'};
+ const labels={rollout_baseline:'Belief Rollout · default · ⭐⭐⭐⭐',tree:'Tree Search · ⭐⭐⭐',balanced:'Base (balanced) · ⭐⭐',aggressive:'Base (aggressive) · ⭐⭐',cautious:'Base (cautious) · ⭐⭐'};
  for(const type of Object.keys(labels)){const option=[...$('player-type').options].find(option=>option.value===type);if(option){option.textContent=labels[type];$('player-type').append(option);}}
  const note=()=>{$('student-note').hidden=true;$('student-note').textContent='';};
  $('player-type').addEventListener('change',note);note();

@@ -278,3 +278,48 @@
 .inline-table-preview .player-zone:not(.has-actions) .prompt-area { visibility:hidden; pointer-events:none; }
 .inline-table-preview .player-zone.is-settling { pointer-events:none; }
 @media(prefers-reduced-motion:reduce) { .inline-table-preview .player-zone .your-section { transition:none; } }
+
+/* Six visible cards: expand allocation, never shrink cards when a hand grows. */
+.inline-table-preview { --own-card-w:62px; --own-card-h:82px; --own-gap:10px; --opp-card-w:44px; --opp-card-h:56px; --opp-gap:6px; }
+.inline-table-preview .hand-grid { grid-template-columns:repeat(2,var(--own-card-w)); gap:var(--own-gap); max-height:none; overflow:visible; padding:3px; }
+.inline-table-preview .hand-grid.wide-hand { grid-template-columns:repeat(3,var(--own-card-w)); }
+.inline-table-preview .hand-grid .card { width:var(--own-card-w); height:var(--own-card-h); }
+.inline-table-preview .opp-hand-grid { grid-template-columns:repeat(2,var(--opp-card-w)); gap:var(--opp-gap); max-height:none; overflow:visible; padding:3px; }
+.inline-table-preview .opp-hand-grid.wide-hand { grid-template-columns:repeat(3,var(--opp-card-w)); }
+.inline-table-preview .opp-hand-grid .card { width:var(--opp-card-w); height:var(--opp-card-h); }
+.inline-table-preview .player-zone { grid-template-columns:calc(2 * var(--own-card-w) + var(--own-gap) + 6px) minmax(0,230px); }
+.inline-table-preview .player-zone.wide-player-zone { grid-template-columns:calc(3 * var(--own-card-w) + 2 * var(--own-gap) + 6px) minmax(0,230px); }
+.inline-table-preview .opponent { flex:0 0 calc(2 * var(--opp-card-w) + var(--opp-gap) + 6px); width:auto; }
+.inline-table-preview .opponent.wide-opponent { flex-basis:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px); }
+.inline-table-preview .extended-hand .hand-grid { max-height:calc(2 * var(--own-card-h) + var(--own-gap) + 32px); overflow-y:auto; overflow-x:hidden; }
+.inline-table-preview .extended-hand .opp-hand-grid { max-height:calc(2 * var(--opp-card-h) + var(--opp-gap) + 28px); overflow-y:auto; overflow-x:hidden; }
+.inline-table-preview .overflow-hand::after { content:'More cards ↕'; display:block; text-align:center; font:10px/1.5 ui-sans-serif,sans-serif; color:#e8d49e; margin-top:4px; }
+@media(min-width:680px) {
+ .inline-table-preview { height:auto; min-height:100dvh; overflow:auto; }
+ .inline-table-preview .game-container { height:auto; min-height:100dvh; overflow:visible; }
+ .inline-table-preview .game-layout { grid-template-rows:minmax(min-content,1fr) 24px; }
+ .inline-table-preview .play-table { min-height:calc(100dvh - 180px); overflow:visible; }
+ .inline-table-preview .opponents-area { flex-wrap:wrap; overflow:visible; row-gap:16px; }
+}
+@media(max-width:679px) {
+ .inline-table-preview { --own-card-h:84px; --own-gap:8px; --opp-card-w:46px; --opp-card-h:60px; }
+ .mobile-table-preview .player-zone { gap:12px; }
+ .mobile-table-preview .player-zone .prompt-buttons .btn { min-height:44px; }
+ .mobile-table-preview .play-table { overflow-y:auto; }
+}
+@media(max-width:379px) { .inline-table-preview { --own-card-w:55px; --own-card-h:75px; } }
+/* Short screens scroll the table as a whole; complete six-card hands stay intact. */
+.short-play-viewport.mobile-table-preview { --own-card-w:55px; --own-card-h:73px; --own-gap:7px; --opp-card-w:44px; --opp-card-h:56px; }
+.tight-play-viewport.mobile-table-preview { --own-card-h:73px; --opp-card-h:56px; }
+.inline-table-preview.mobile-table-preview .extended-hand .hand-grid { max-height:calc(2 * var(--own-card-h) + var(--own-gap) + 32px); }
+.inline-table-preview.mobile-table-preview .extended-hand .opp-hand-grid { max-height:calc(2 * var(--opp-card-h) + var(--opp-gap) + 28px); }
+.short-play-viewport.mobile-table-preview .hand-grid .card,.tight-play-viewport.mobile-table-preview .hand-grid .card { width:var(--own-card-w); height:var(--own-card-h); }
+.short-play-viewport.mobile-table-preview .opp-hand-grid .card,.tight-play-viewport.mobile-table-preview .opp-hand-grid .card { width:var(--opp-card-w); height:var(--opp-card-h); }
+@media(min-width:680px) and (max-width:959px) {
+ .inline-table-preview .game-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto auto; }
+ .inline-table-preview:not(.mobile-table-preview) .table-sidebar { grid-column:1; grid-row:2; min-height:320px; max-height:420px; contain:none; }
+ .inline-table-preview .table-references { grid-row:3; }
+}
+@media(max-width:349px) {
+ .mobile-table-preview .wide-player-zone .prompt-buttons .btn { flex-basis:100%; }
+}

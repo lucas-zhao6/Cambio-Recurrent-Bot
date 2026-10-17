@@ -103,9 +103,9 @@ def test_rotation_survives_lobby_departure_new_join_and_failed_start(monkeypatch
     before=list(m._starter_queue)
     import web.house_manager as module
     def unavailable(*args):raise ValueError('synthetic unavailable')
-    m.add_lobby_player('bot','bot','distilled_student')
+    m.add_lobby_player('bot','bot','tree')
     with monkeypatch.context() as patch:
-        patch.setattr(module,'StudentPolicy',unavailable)
+        patch.setattr(module,'POMCPAgent',unavailable)
         with pytest.raises(ValueError):m.start_game()
     assert m._starter_queue==before
     m.remove_lobby_player('bot');m.start_game();assert m.game.names==('d','c','a')

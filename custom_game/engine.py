@@ -1,4 +1,4 @@
-"""House rules v1.3. Policies only receive frozen Observation objects.
+"""House rules v1.5. Policies only receive frozen Observation objects.
 
 Tokens identify publicly trackable card movements, never rank/suit or deck order.
 Shuffling retires discarded tokens and assigns fresh opaque tokens to deck cards.
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from itertools import combinations
 import random
 
-RULES_VERSION = 'house-v1.3'
+RULES_VERSION = 'house-v1.5-public-snap-attempts'
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +74,9 @@ class Observation:
     legal: tuple[Action, ...]
     history: tuple[str, ...]
     revision: int
+    # Compact human action domain. `legal` keeps safe policy candidates; any
+    # canonical subset of these owned slots is accepted by the snap validator.
+    snap_targets: tuple[int, ...] = ()
 
     def cards(self):
         return dict(self.seen)
@@ -83,7 +86,11 @@ class Observation:
 
 
 def legal_actions(obs):
-    """Legality is a function of public state and the deciding player's knowledge."""
+    """Policy candidates from public state and the deciding player's knowledge.
+
+    Snap candidates include only remembered matches; snap_targets separately
+    describes the full ownership-based domain, without enumerating its powerset.
+    """
     p, phase = obs.decision_player, obs.phase
     if phase == 'over':
         return ()
@@ -143,6 +150,7 @@ class Game:
         self.public_revision = 0
         self.record = record
         self.events = []
+        self.last_snap = None
         self.log(f'Dealt four cards each; bottom positions 0 and 1 are known. {RULES_VERSION}.')
         self.log('The discard pile starts empty.')
 
@@ -184,7 +192,7 @@ class Game:
         # Never expose the deciding opponent's legal snap set to another observer.
         if player == self.decision_player:
             from dataclasses import replace
-            obs = replace(obs, legal=legal_actions(obs))
+            obs = replace(obs, legal=legal_actions(obs), snap_targets=tuple(range(len(self.hands[player]))) if self.phase == 'snap' else ())
         elif self.phase == 'snap':
             from dataclasses import replace
             obs = replace(obs, phase='snap_window', decision_player=-1, snap_queue=())
@@ -206,7 +214,7 @@ class Game:
         # Observers can follow a known card's public movement; no new faces shown.
         self.log(f'Swapped {self.names[p]} (position {i}) ↔ {self.names[q]} (position {j}).')
 
-    def _draw(self):
+    def _take_card(self):
         if not self.deck:
             pool = [self.values[t] for t in self.discard[:-1]]
             self.discard = self.discard[-1:]
@@ -215,10 +223,16 @@ class Game:
                 self.values[self.next_token] = card
                 self.deck.append(self.next_token)
                 self.next_token += 1
-            self.log(f'Reshuffled {len(pool)} discards into the deck; the top discard stays.')
+            if pool: self.log(f'Reshuffled {len(pool)} discards into the deck; the top discard stays.')
         if not self.deck:
-            raise RuntimeError('No drawable cards')  # Impossible with max 24 cards in hands.
-        token = self.deck.pop()
+            return None
+        return self.deck.pop()
+
+    def _draw(self):
+        token = self._take_card()
+        if token is None:
+            self._finish_exhausted()
+            return
         self.reveal(token, self.actor)
         self.held = token
         name = self.names[self.actor]
@@ -227,7 +241,12 @@ class Game:
 
     def step(self, action):
         obs = self.observation(self.decision_player, include_history=False)
-        if action not in obs.legal:
+        snap = (self.phase == 'snap' and action.kind == 'snap' and
+                type(action.args) is tuple and all(type(i) is int for i in action.args) and
+                tuple(sorted(set(action.args))) == action.args and
+                all(0 <= i < len(self.hands[self.decision_player]) for i in action.args))
+        if ((self.phase == 'snap' and action.kind == 'snap' and not snap) or
+                (not snap and action not in obs.legal)):
             raise ValueError(f'Illegal action {action} during {self.phase}')
         self.revision += 1
         if action != Action('snap'):
@@ -285,15 +304,46 @@ class Game:
             self.king_targets = ()
             self._start_snaps()
         elif kind == 'snap':
-            for pos in sorted(args, reverse=True):
-                token = self.hands[p].pop(pos)
-                self.discard.append(token)
-                self.reveal(token)
-                self.log(f'{name} snapped {self.values[token]} from position {pos}. '
-                         f'{len(self.hands[p])} cards remain; higher positions shift down by one. No power.')
-            # Passing is private inaction, not a public table event. Logging it
-            # would reveal that this player had a known matching rank.
-            self._next_snap()
+            rank = self.values[self.discard[-1]].rank
+            correct = [i for i in args if self.values[self.hands[p][i]].rank == rank]
+            wrong = [i for i in args if i not in correct]
+            attempts = []
+            for pos in args:
+                token = self.hands[p][pos]
+                card = self.values[token]
+                self.reveal(token)  # Every attempted card is public, even a miss.
+                success = pos in correct
+                attempts.append({'position':pos, 'correct':success,
+                                 'card':{'rank':card.rank, 'suit':card.suit},
+                                 'return_position':None if success else pos-sum(i<pos for i in correct),
+                                 'penalty_position':None})
+                if success:
+                    remaining = len(self.hands[p])-sum(i<=pos for i in correct)
+                    self.log(f'{name} snapped {card} from position {pos}. '
+                             f'{remaining} cards remain; higher positions shift down by one. No power.')
+                else:
+                    self.log(f'{name} missed a snap at position {pos}, revealing {card}; the card returns to hand.')
+            result = {'id':self.public_revision, 'player':p, 'target_rank':rank,
+                              'selected':list(args), 'correct':correct, 'wrong':wrong,
+                              'attempts':attempts, 'penalty_positions':[], 'unserved_penalties':0}
+            correct_tokens = [self.hands[p][pos] for pos in correct]
+            for pos in sorted(correct, reverse=True):
+                self.hands[p].pop(pos)
+            self.discard.extend(correct_tokens)  # Same top card as sequential presentation.
+            for index,pos in enumerate(wrong):
+                token = self._take_card()
+                if token is None:
+                    result['unserved_penalties'] = len(wrong)-index
+                    self._finish_exhausted()
+                    break
+                self.hands[p].append(token)
+                penalty_pos = len(self.hands[p])-1
+                result['penalty_positions'].append(penalty_pos)
+                next(a for a in attempts if a['position']==pos)['penalty_position'] = penalty_pos
+                self.log(f'{name} received a face-down penalty card at position {penalty_pos}.')
+            if args: self.last_snap = result
+            # Passing is private inaction, not a public table event.
+            if self.phase != 'over': self._next_snap()
         elif kind in ('continue', 'call'):
             if kind == 'call':
                 self._call(p)
@@ -312,7 +362,7 @@ class Game:
         while self.snap_queue:
             self.decision_player = self.snap_queue.pop(0)
             self.phase = 'snap'
-            if len(self.observation(self.decision_player, False).legal) > 1:
+            if self.hands[self.decision_player]:
                 return
         self.decision_player = self.actor
         if self.caller is None:
@@ -339,6 +389,13 @@ class Game:
             if self.caller is None:
                 self._call(self.actor)
             self._advance()
+
+    def _finish_exhausted(self):
+        self.phase = 'over'
+        self.log('No drawable cards remain; the round ends and current hands are scored.')
+        for p, score in enumerate(self.scores()):
+            self.log(f'Final hand for {self.names[p]}: {score} points.')
+        self.log('Winners: ' + ', '.join(self.names[p] for p in self.winners()) + '.')
 
     def scores(self):
         if self.phase != 'over':

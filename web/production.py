@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-PUBLIC_BOT_TYPES = ('distilled_student', 'rollout_baseline', 'tree', 'balanced', 'aggressive', 'cautious')
+PUBLIC_BOT_TYPES = ('rollout_baseline', 'tree', 'balanced', 'aggressive', 'cautious')
 
 
 def settings(environ=None):
@@ -30,7 +30,7 @@ def settings(environ=None):
     return dict(secret=secret, origin=origin, host=parsed.hostname, **limits)
 
 
-def configure(app, socketio, registry, *, environ=None, warm_student=True):
+def configure(app, socketio, registry, *, environ=None, warm_student=False):
     config = settings(environ)
     app.config.update(SECRET_KEY=config['secret'], SESSION_COOKIE_SECURE=True,
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
@@ -53,7 +53,8 @@ def configure(app, socketio, registry, *, environ=None, warm_student=True):
         response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         return response
 
-    # Health goes green only after the required frozen CPU model actually loads.
+    # OPD is offline for these rules. Normal startup must not load its checkpoint.
+    # Keep explicit opt-in warmup for offline compatibility checks only.
     if warm_student:
         from web.student_policy import load_model
         model = load_model()

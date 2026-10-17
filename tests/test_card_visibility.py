@@ -156,6 +156,7 @@ def test_private_snap_pass_does_not_change_opponents_snapshot_with_visibility_of
     from tests.visibility_support import matching_world
     m=manager();m.game=matching_world();m.set_card_visibility(False)
     m.game.step(Action('discard'))
+    m.game.step(Action('snap'))  # You also receive a blind snap opportunity.
     before=m.view('you')
     m._step(Action('snap'))
     assert m.view('you')==before
@@ -165,6 +166,7 @@ def test_legal_snaps_still_use_remembered_cards_with_visibility_off():
     from tests.visibility_support import matching_world
     m=manager();m.game=matching_world();m.set_card_visibility(False)
     m.game.step(Action('discard'))
+    m.game.step(Action('snap'))
     state=m.view('other')
     assert_hidden(state)
     assert {'kind':'snap','args':[0]} in state['legal']

@@ -44,7 +44,7 @@ def test_other_origins_cannot_use_game_transport():
         assert result.status_code == 400  # Only the iframe's own game origin connects.
 
 
-def test_two_embed_visitors_have_private_opd_tables():
+def test_two_embed_visitors_have_private_rollout_tables():
     clients, rooms = [], []
     try:
         for _ in range(2):
@@ -55,12 +55,12 @@ def test_two_embed_visitors_have_private_opd_tables():
             client.emit('create_room', {'name':'You'})
             room = next(item['args'][0] for item in client.get_received() if item['name']=='room_joined')
             rooms.append(room)
-            client.emit('add_player', {'room_code':room['code'], 'name':'OPD Student', 'type':'distilled_student'})
+            client.emit('add_player', {'room_code':room['code'], 'name':'Belief Rollout', 'type':'rollout_baseline'})
             client.get_received()
             client.emit('start_game', {'room_code':room['code']}); client.get_received()
             client.emit('join_game', {'room_code':room['code']})
             state = next(item['args'][0] for item in client.get_received() if item['name']=='house_state')
-            assert len(state['opponents']) == 1 and state['opponents'][0]['name'] == 'OPD Student'
+            assert len(state['opponents']) == 1 and state['opponents'][0]['name'] == 'Belief Rollout'
             assert state['phase']=='opening' and len(state['opening_cards'])==2
             assert not any(c['known'] for c in state['own_hand'])
             assert not any(c['known'] for c in state['opponents'][0]['cards'])

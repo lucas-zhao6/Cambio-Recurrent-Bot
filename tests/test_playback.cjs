@@ -182,3 +182,105 @@ test('opening peek has no timeout; Ready hides only that viewer until gate relea
     p.reset();p.receive(snapshot(1,{phase:'opening',opening_pending:false,opening_cards:[]}));
     assert.equal(p.state.opening_cards.length,0);
 });
+
+test('legacy snap metadata retains successful slots and penalty counts',()=>{
+    const before=snapshot(1,{current_player:null,phase:'snap_window'});
+    const move=describeMove(before,snapshot(2,{log:[
+        'Turn 1 · Bot snapped 3H from position 2. 3 cards remain; higher positions shift down by one. No power.',
+        'Turn 1 · Bot missed a snap at position 1; the card stays in hand.',
+        'Turn 1 · Bot received a face-down penalty card at position 3.'
+    ]}));
+    assert.equal(move.kind,'snap');assert.deepEqual(move.slots,[[1,2]]);
+    assert.deepEqual(move.penalties,[3]);assert.match(move.caption,/\+1 face-down penalty card/);
+    assert.doesNotMatch(JSON.stringify(move),/3H/);
+});
+
+test('legacy penalty logs remain visible without inventing an unrecorded reveal',()=>{
+    const before=snapshot(1,{current_player:null,phase:'snap_window'});
+    const move=describeMove(before,snapshot(2,{log:[
+        'Turn 1 · Bot missed a snap at position 11; the card stays in hand.',
+        'Turn 1 · Bot received a face-down penalty card at position 12.'
+    ]}));
+    assert.equal(move.kind,'penalty');assert.deepEqual(move.slots,[]);
+    assert.deepEqual(move.penalties,[12]);assert.equal(move.actor,1);
+});
+
+test('public snap metadata drives original-position attempts exactly once',()=>{
+    const event={id:8,player:1,target_rank:'2',attempts:[{position:3,correct:false,card:{rank:'6',suit:'Clubs'},penalty_position:4}]};
+    const before=snapshot(1,{phase:'snap_window',snap_event:null});
+    const after=snapshot(2,{snap_event:event});
+    const move=describeMove(before,after);
+    assert.equal(move.kind,'snap_attempts');assert.deepEqual(move.attempts,event.attempts);
+    assert.equal(move.targetRank,'2');
+    assert.notEqual(describeMove(after,snapshot(3,{snap_event:event})).kind,'snap_attempts');
+    let animations=0;const p=new Playback({present:()=>{},busy:()=>{},animate:()=>animations++});
+    p.receive(after);assert.equal(animations,0);assert.deepEqual(p.state.snap_event,event);
+});
+
+test('attempts and unseen penalties finish sequentially, never in parallel',async()=>{
+    const {playSnapAttempts}=require('../web/static/js/house-playback.js');
+    const order=[],release=[];const signal=new AbortController().signal;
+    const pending=playSnapAttempts([{position:0,penalty_position:4},{position:2,penalty_position:null}],{
+      attempt:a=>{order.push(`attempt ${a.position}`);return new Promise(r=>release.push(r));},
+      penalty:a=>{order.push(`penalty ${a.position}`);return new Promise(r=>release.push(r));}
+    },signal);
+    assert.deepEqual(order,['attempt 0']);release.shift()();await tick();
+    assert.deepEqual(order,['attempt 0','attempt 2']);release.shift()();await tick();
+    assert.deepEqual(order,['attempt 0','attempt 2','penalty 0']);release.shift()();await pending;
+});
+
+test('reconnect cancels an in-flight attempt before its penalty or next attempt',async()=>{
+    const {playSnapAttempts}=require('../web/static/js/house-playback.js');
+    const control=new AbortController();let release;const order=[];
+    const pending=playSnapAttempts([{position:0,penalty_position:4},{position:1,penalty_position:5}],{
+      attempt:a=>{order.push(a.position);return new Promise(r=>release=r);},penalty:()=>order.push('penalty')
+    },control.signal);
+    control.abort();release();await pending;assert.deepEqual(order,[0]);
+});
+
+test('fast following snapshots wait for all public snap attempts',async()=>{
+    let release;const shown=[];
+    const p=new Playback({hold:0,present:s=>shown.push(s.revision),busy:()=>{},animate:(a,b)=>b.snap_event?.id===3?new Promise(r=>release=r):Promise.resolve()});
+    p.receive(snapshot(0));p.receive(snapshot(1,{snap_event:{id:3,player:0,target_rank:'2',attempts:[{position:0,correct:false,penalty_position:4}]}}));
+    p.receive(snapshot(2));assert.deepEqual(shown,[0]);release();await tick();await tick();
+    assert.equal(p.state.revision,2);assert.equal(p.busy,false);
+});
+
+test('final hand reservation happens once after all attempts and before any penalties',async()=>{
+    const {playSnapAttempts}=require('../web/static/js/house-playback.js');
+    const order=[];
+    await playSnapAttempts([{position:0,penalty_position:5},{position:1,penalty_position:6}],{
+        attempt:async a=>order.push(`return ${a.position}`),
+        preparePenalties:async()=>order.push('reserve 5,6'),
+        penalty:async a=>order.push(`land ${a.penalty_position}`)
+    },new AbortController().signal);
+    assert.deepEqual(order,['return 0','return 1','reserve 5,6','land 5','land 6']);
+});
+
+test('penalty tracks resized/scrolled slot, reveals it only at landing and cleans up on abort',async()=>{
+    const fs=require('node:fs'),vm=require('node:vm');
+    for(const path of ['web/static/js/house-playback.js','web/static/embed/playback.js']){
+        let next=0;const frames=new Map();
+        const ctx={module:{exports:{}},requestAnimationFrame:f=>{frames.set(++next,f);return next;},cancelAnimationFrame:id=>frames.delete(id)};
+        vm.createContext(ctx);vm.runInContext(fs.readFileSync(path,'utf8'),ctx);
+        const frame=now=>{const entries=[...frames.values()];frames.clear();entries.forEach(f=>f(now));};
+        let box={left:100,top:200,width:60,height:80},hidden=true,removed=false;
+        const source={getBoundingClientRect:()=>({left:10,top:20,width:40,height:50})};
+        const target={dataset:{position:'6'},getBoundingClientRect:()=>box,classList:{remove:()=>hidden=false}};
+        const ghost={dataset:{},style:{},remove:()=>removed=true};
+        let controller=new AbortController();
+        const options={source,target,createGhost:()=>ghost,duration:450};
+        let flight=ctx.module.exports.landPenalty(options,controller.signal);
+        frame(0);frame(150);assert.equal(hidden,true);assert.equal(removed,false);
+        box={left:200,top:300,width:55,height:73};frame(300);frame(450);await flight;
+        assert.deepEqual(ghost.style,{left:'200px',top:'300px',width:'55px',height:'73px',opacity:'1'});
+        assert.equal(hidden,false);assert.equal(removed,true);assert.equal(frames.size,0);
+        hidden=true;removed=false;controller=new AbortController();
+        flight=ctx.module.exports.landPenalty(options,controller.signal);frame(0);controller.abort();await flight;
+        assert.equal(hidden,true);assert.equal(removed,true);assert.equal(frames.size,0);
+        hidden=true;removed=false;controller=new AbortController();
+        flight=ctx.module.exports.landPenalty({...options,reduced:true},controller.signal);frame(0);
+        assert.equal(ghost.style.left,'200px');assert.equal(hidden,true);frame(450);await flight;
+        assert.equal(hidden,false);assert.equal(removed,true);
+    }
+});

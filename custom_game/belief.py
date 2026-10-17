@@ -58,6 +58,7 @@ def sample_world(obs, rng):
     game.revision = obs.revision
     game.public_revision = obs.revision
     game.rng = random.Random(rng.getrandbits(64))
+    game.last_snap = None  # No unsanitized source-game event enters a sampled world.
     game.record = False
     game.events = []
     return game

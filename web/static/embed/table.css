@@ -15,3 +15,13 @@
 @media(prefers-reduced-motion:reduce){.call-notice{animation:none}}
 
 #actions .full-game-link{text-decoration:none;display:inline-flex;align-items:center}#actions .full-game-link:hover{background:#eeeade}#actions .full-game-link:focus-visible{outline:2px solid #a65f43;outline-offset:3px}#actions .full-game-invite{flex-basis:100%;margin:3px 0 0;font-size:13px;line-height:1.5;color:#6a6457}
+/* Larger penalty hands remain reachable without widening the embed. */
+.hand { max-width:100%; width:220px; flex-wrap:wrap; max-height:158px; overflow-y:auto; overscroll-behavior:contain; padding:5px; align-content:flex-start; }
+@media(max-width:560px){.hand{width:210px;max-height:132px;}}
+
+.motion-card.snap-miss { outline:4px solid #c64c42; box-shadow:0 0 24px rgba(198,76,66,.65); }
+/* Keep the original small hand; give five/six a full two-row allocation. */
+.hand { max-height:none; overflow:visible; }
+.hand.wide-hand { display:grid; grid-template-columns:repeat(3,47px); width:auto; gap:7px; }
+.hand.scrolling-hand { max-height:170px; overflow-y:auto; border-bottom:2px dashed #a99058; }
+@media(max-width:560px){.hand.wide-hand{grid-template-columns:repeat(3,40px);gap:10px;}.hand.scrolling-hand{max-height:152px;}}

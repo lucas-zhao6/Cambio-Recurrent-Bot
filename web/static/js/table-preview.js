@@ -129,15 +129,20 @@
         connection.textContent=socket.connected?'Live':'Offline';connection.classList.toggle('offline',!socket.connected);
         if(state){
             document.body.dataset.playPhase=state.phase;
-            $('hand-label').textContent=state.own_hand.length>4?`Your hand · ${state.own_hand.length} ↕`:'Your hand';
-            hand.classList.toggle('extended-hand',state.own_hand.length>4);
+            const ownCount=$('your-hand').children.length;
+            $('hand-label').textContent=ownCount>6?`Your hand · ${ownCount}`:'Your hand';
+            hand.classList.toggle('extended-hand',ownCount>6);
+            hand.classList.toggle('overflow-hand',ownCount>6);
+            zone.classList.toggle('wide-player-zone',ownCount>4);
             rail.querySelectorAll('.opponent').forEach(element=>{
-                const opp=state.opponents.find(p=>p.index===Number(element.dataset.owner));
-                element.classList.toggle('extended-hand',opp?.hand_size>4);
+                const count=element.querySelector('.opp-hand-grid').children.length;
+                element.classList.toggle('extended-hand',count>6);
+                element.classList.toggle('wide-opponent',count>4);
             });
         }
         zone.style.setProperty('--idle-shift',`${(zone.clientWidth-hand.offsetWidth)/2-hand.offsetLeft}px`);
-        railHint.hidden=rail.scrollWidth<=rail.clientWidth+2;
+        railHint.hidden=!mobile||rail.scrollWidth<=rail.clientWidth+2;
+        rail.setAttribute('aria-label',mobile?'Opponents. Swipe horizontally between complete player areas.':'Opponents');
         notice.hidden=!mobile || !(recoveryState?.bot_error || recoveryState?.disconnected?.length);
         notice.textContent=recoveryState?.bot_error?'Bot paused · Table options':recoveryState?.disconnected?.length?'Player offline · Table options':'';
         buttons.table.setAttribute('aria-label',`Table ${ROOM_CODE}, players and connection options`);
@@ -228,7 +233,7 @@
         oldRender(state);rail.scrollLeft=scroll;
         for(const grid of [$('your-hand'),...rail.querySelectorAll('.opp-hand-grid')]) {
             if(grid.children.length>4){
-                const order=[2,3,0,1];
+                const order=[2,3,4,0,1,5];
                 [...grid.children].sort((a,b)=>{const n=x=>{const p=Number(x.dataset.position);return order.includes(p)?order.indexOf(p):p;};return n(a)-n(b);}).forEach(card=>grid.append(card));
             }
         }

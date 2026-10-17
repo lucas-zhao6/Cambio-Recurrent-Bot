@@ -8,7 +8,6 @@ from flask_socketio import SocketIO, emit, join_room, leave_room
 from web.rooms import RoomRegistry
 from web.replays import ReplayStore
 from web.house_manager import BOT_TYPES
-from web.student_policy import student_status
 
 app = Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get('CAMBIO_SECRET_KEY') or secrets.token_hex(32),
@@ -36,9 +35,7 @@ def headers(response):
 
 @app.context_processor
 def optional_bot_status():
-    status = student_status()
-    return {'student_status': status, 'mobile_preview': reviewed_ui_enabled(),
-            'web_bot_default': web_bot_default(status)}
+    return {'mobile_preview': reviewed_ui_enabled(), 'web_bot_default': web_bot_default()}
 
 
 def reviewed_ui_enabled():
@@ -46,8 +43,6 @@ def reviewed_ui_enabled():
 
 
 def web_bot_default(status=None):
-    if reviewed_ui_enabled() and (status or student_status())['available']:
-        return 'distilled_student'
     return 'rollout_baseline'
 
 
@@ -181,8 +176,8 @@ def add_bot(data):
         if room.manager.game_active: raise ValueError('Wait until the round ends.')
         if len(room.manager.lobby_players) >= 6: raise ValueError('This table is full (6 seats).')
         kind, name = data.get('type', web_bot_default()), data.get('name', '')
-        if kind == 'distilled_student' and not student_status()['available']:
-            raise ValueError('Distilled student: ' + student_status()['message'])
+        if kind == 'distilled_student':
+            raise ValueError('OPD is temporarily unavailable while it is updated for the current rules.')
         if kind not in app.config.get('CAMBIO_ALLOWED_BOT_TYPES', BOT_TYPES):
             raise ValueError('Choose a bot style available in this lobby. Friends join using the room link.')
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 20: raise ValueError('Use a bot name between 1 and 20 characters.')

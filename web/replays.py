@@ -250,7 +250,7 @@ class ReplayRecorder:
             self.shadow.names = tuple(f'Seat {i+1}' for i in range(len(self.shadow.names)))
             self.record('start', {
                 'schema': SCHEMA, 'rules': RULES_VERSION, 'deck': 'standard-54-v1',
-                'action_schema': 'custom-game-action-v1',
+                'action_schema': 'custom-game-action-v3-public-snap-attempts',
                 'source_sha256': source_hashes(),
                 'checkpoint_sha256': CHECKPOINT_SHA256,
                 'seats': [{'seat': i, 'kind': p['type']} for i,p in enumerate(self.manager.lobby_players.values())],
@@ -306,7 +306,8 @@ class ReplayRecorder:
                           'human' if pid else 'bot')
             self.record('action', {'seat':player, 'action':asdict(action), 'controller':controller,
                         'decision_engine_revision':self.manager.game.revision-1,
-                        'automatic':(controller=='human' and action.kind=='draw') if automatic is None else automatic}, snapshot=True)
+                        'automatic':(controller=='human' and action.kind=='draw') if automatic is None else automatic,
+                        **({'snap_result':self.shadow.last_snap} if action.kind=='snap' and action.args else {})}, snapshot=True)
         except Exception: self.fail()
 
     def delivery(self, seat, state):
@@ -315,7 +316,7 @@ class ReplayRecorder:
         # Explicit allowlist: never persist player names, room/round/seat tokens,
         # arbitrary request data, chat, IPs, cookies, or browser metadata.
         fields = ('your_index','own_hand','discard_top','deck_count','is_your_turn','cambio_called',
-                  'keep_cards_visible','phase','legal','king_targets','held','revision','peek','scores','opening_pending','opening_cards')
+                  'keep_cards_visible','phase','legal','snap_targets','snap_event','king_targets','held','revision','peek','scores','opening_pending','opening_cards')
         safe = {k:state[k] for k in fields if k in state}
         safe['opponents'] = [{k:p[k] for k in ('index','hand_size','cards')} for p in state['opponents']]
         safe['log'] = (list(self.shadow.history(player)) if self.manager.keep_cards_visible or self.shadow.phase=='over' else

@@ -216,3 +216,13 @@ button.btn-end-table { background:#f5e5df; color:#863f32; border:1px solid #bf81
 .mobile-sheet-content .card-visibility-control { min-height:44px; font-size:14px; }
 
 .chat-system .chat-text { font-style:italic; }
+/* Penalty hands may grow to the finite deck limit; retain full-size targets. */
+.hand-grid.scrolling-hand,.opp-hand-grid.scrolling-hand { max-height:220px; overflow-y:auto; overscroll-behavior:contain; align-content:start; padding:4px; scrollbar-width:thin; }
+.opp-hand-grid.scrolling-hand { max-height:150px; }
+.scrolling-hand:focus-visible { outline:2px solid var(--gold); outline-offset:3px; }
+
+.motion-card.snap-miss { outline:4px solid #c64c42; box-shadow:0 0 24px rgba(198,76,66,.65); }
+.hand-grid.wide-hand { grid-template-columns:repeat(3,74px); }
+.opp-hand-grid.wide-hand { grid-template-columns:repeat(3,50px); }
+.hand-grid.scrolling-hand { max-height:242px; }
+.opp-hand-grid.scrolling-hand { max-height:170px; }

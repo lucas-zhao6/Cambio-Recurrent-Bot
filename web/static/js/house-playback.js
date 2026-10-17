@@ -82,8 +82,61 @@
         }
     }
 
+    async function playSnapAttempts(attempts, handlers, signal) {
+        for (const attempt of attempts) {
+            if (signal.aborted) return;
+            await handlers.attempt(attempt);
+        }
+        // Match the atomic engine: finish attempts before drawing penalties,
+        // because newly successful discards may be needed for recycling.
+        if (signal.aborted) return;
+        if (attempts.some(a => a.penalty_position != null)) await handlers.preparePenalties?.();
+        for (const attempt of attempts) {
+            if (signal.aborted) return;
+            if (attempt.penalty_position != null) await handlers.penalty(attempt);
+        }
+    }
+
+    // The destination is a real, hidden card in the final hand layout. Measure
+    // both endpoints each frame so a scroll/resize cannot leave a stale landing.
+    async function landPenalty({source, target, createGhost, reduced = false, duration = 450}, signal) {
+        if (signal.aborted) return;
+        const ghost = createGhost(source.getBoundingClientRect());
+        ghost.dataset.penaltyTarget = target.dataset.position;
+        try {
+            await new Promise(resolve => {
+                let frame, start;
+                const finish = () => { cancelAnimationFrame(frame); signal.removeEventListener('abort', finish); resolve(); };
+                const step = now => {
+                    if (signal.aborted) return finish();
+                    start ??= now;
+                    const t = Math.min(1, (now - start) / duration), progress = 1 - Math.pow(1 - t, 3);
+                    const from = source.getBoundingClientRect(), to = target.getBoundingClientRect();
+                    for (const key of ['left','top','width','height']) {
+                        const value = reduced ? to[key] : from[key] + (to[key] - from[key]) * progress;
+                        ghost.style[key] = `${value}px`;
+                    }
+                    ghost.style.opacity = reduced ? String(t) : '1';
+                    if (t === 1) {
+                        // Swap ghost for stationary card in the same frame.
+                        target.classList.remove('motion-source');
+                        return finish();
+                    }
+                    frame = requestAnimationFrame(step);
+                };
+                signal.addEventListener('abort', finish, {once:true});
+                frame = requestAnimationFrame(step);
+            });
+        } finally { ghost.remove(); }
+    }
+
     function describeMove(before, after) {
         if (before.phase === 'opening' && ['opening','draw'].includes(after.phase)) return {kind:'silent'};
+        const event = after.snap_event;
+        if (event?.attempts?.length && event.id !== before.snap_event?.id) {
+            return {kind:'snap_attempts', actor:event.player, attempts:event.attempts,
+                targetRank:event.target_rank, caption:'Snap attempts'};
+        }
         const names = [{index:before.your_index, name:before.your_name}, ...before.opponents];
         const lines = visibleLog(after.log).slice(visibleLog(before.log).length).map(s => s.replace(/^Turn \d+ · /, ''));
         const actor = names.find(p => p.name === before.current_player);
@@ -109,9 +162,14 @@
         }
         const snapActor = names.find(p => lines.some(s => s.startsWith(`${p.name} snapped `)));
         const snaps = snapActor ? lines.filter(s => s.startsWith(`${snapActor.name} snapped `)) : [];
-        if (snaps.length) {
+        const penaltyActor=names.find(p=>lines.some(s=>s.startsWith(`${p.name} missed a snap at position `)));
+        const penalties=penaltyActor?lines.filter(s=>s.startsWith(`${penaltyActor.name} received a face-down penalty card at position `)).map(s=>Number(s.match(/position (\d+)\./)[1])):[];
+        if (snaps.length || penaltyActor) {
             const slots = snaps.map(s => s.match(/ from position (\d+)\./)).filter(Boolean).map(m => [snapActor.index,Number(m[1])]);
-            return {kind:'snap',slots,caption:`${snapActor.index === before.your_index ? 'You snap' : snapActor.name + ' snaps'} card${slots.length === 1 ? '' : 's'} ${slots.map(s=>s[1]).join(', ')}`};
+            const player=snapActor||penaltyActor;
+            const caption=snaps.length?`${player.index === before.your_index ? 'You snap' : player.name + ' snaps'} card${slots.length === 1 ? '' : 's'} ${slots.map(s=>s[1]).join(', ')}`:`${player.index === before.your_index?'You miss':player.name+' misses'} the snap`;
+            return {kind:snaps.length?'snap':'penalty',slots,actor:player.index,penalties,
+                caption:caption+(penalties.length?` · +${penalties.length} face-down penalty card${penalties.length===1?'':'s'}`:'')};
         }
         const peeks = lines.filter(s => s.startsWith(`${name} peeked at `));
         const peekSlots = [];
@@ -137,7 +195,7 @@
         if (['snap','snap_window'].includes(before.phase) && !snaps.length) return {kind:'silent'};
         return {kind:'pass',caption:`${phrase('end')} the move`};
     }
-    const api = {Playback, describeMove, visibleLog, pause};
+    const api = {Playback, describeMove, visibleLog, pause, playSnapAttempts, landPenalty};
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.CambioPlayback = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -16,7 +16,7 @@ from web.replays import ReplayRecorder
 # Bound CPU work across rooms while keeping every socket handler responsive.
 BOT_SLOTS = threading.BoundedSemaphore(2)
 
-BOT_TYPES = ('rollout','rollout_baseline','tree','balanced','aggressive','cautious','disruptive','base','smart','bayesian','bayesian_v2','distilled_student')
+BOT_TYPES = ('rollout','rollout_baseline','tree','balanced','aggressive','cautious','disruptive','base','smart','bayesian','bayesian_v2')
 
 
 class SafeQuickPolicy:
@@ -66,6 +66,7 @@ class HouseManager:
         self.replay=ReplayRecorder(self)
 
     def add_lobby_player(self,player_id,name,ptype):
+        if ptype == 'distilled_student': raise ValueError('OPD is temporarily unavailable while it is updated for the current rules.')
         if ptype not in ('human',)+BOT_TYPES: raise ValueError('Unknown player type')
         if any(info['name']==name for info in self.lobby_players.values()): raise ValueError('Use a different player name')
         self.lobby_players[player_id]={'id':player_id,'name':name,'type':ptype}
@@ -79,6 +80,8 @@ class HouseManager:
     def start_game(self):
         with self._lock:
             if not 2<=len(self.lobby_players)<=6: raise ValueError('Need 2–6 players')
+            if any(p['type']=='distilled_student' for p in self.lobby_players.values()):
+                raise ValueError('OPD is temporarily unavailable. Remove its seat before dealing; no bot was substituted.')
             # Construct optional policies before replacing any completed round/lobby.
             order=[pid for pid in self._starter_queue if pid in self.lobby_players]
             order.extend(pid for pid in self.lobby_players if pid not in order)
@@ -274,6 +277,10 @@ class HouseManager:
                 if card: entry.update(card_json(card))
                 result.append(entry)
             return result
+        # Human snap controls expose ownership only, never rank or memory.
+        legal=[{'kind':a.kind,'args':list(a.args)} for a in obs.legal]
+        if obs.phase=='snap':
+            legal=[{'kind':'snap','args':[]}] + [{'kind':'snap','args':[i]} for i in obs.snap_targets]
         state={'your_name':obs.names[p],'your_index':p,'own_hand':hand(p),
                'opponents':[{'name':name,'index':q,'hand_size':len(obs.hands[q]),'cards':hand(q)} for q,name in enumerate(obs.names) if q!=p],
                'discard_top':card_json(seen[obs.discard[-1]]) if obs.discard else None,
@@ -287,7 +294,9 @@ class HouseManager:
                'round_id':self.round_id,'phase':'opening' if self._opening_active else obs.phase,
                'opening_pending':self._opening_active and player_id in self._opening_waiting,
                'opening_cards':self._peek(p,[(p,0),(p,1)]) if self._opening_active and player_id in self._opening_waiting else [],
-               'legal':[] if self._opening_active else [{'kind':a.kind,'args':list(a.args)} for a in obs.legal],
+               'legal':[] if self._opening_active else legal,
+               'snap_targets':list(obs.snap_targets) if not self._opening_active else [],
+               'snap_event':deepcopy(g.last_snap),
                'king_targets':list(obs.king_targets),
                'current_player_type':('temporary_bot' if any(self.human_players[pid] == obs.decision_player for pid in self.covered_players) else list(self.lobby_players.values())[obs.decision_player]['type']) if obs.decision_player >= 0 else None,
                'held':card_json(seen[obs.held]) if obs.held in seen else None}
@@ -332,7 +341,8 @@ class HouseManager:
                 return
             try:
                 args=data.get('args',[])
-                if not isinstance(data.get('kind'),str) or not isinstance(args,list) or len(args)>4 or any(type(x) is not int for x in args): raise ValueError('Invalid target')
+                limit=len(self.game.hands[p]) if data.get('kind')=='snap' else 4
+                if not isinstance(data.get('kind'),str) or not isinstance(args,list) or len(args)>limit or any(type(x) is not int for x in args): raise ValueError('Invalid target')
                 self._step(Action(data.get('kind'),tuple(args)))
             except (ValueError,TypeError):
                 self.replay.record('rejected_action', {'seat':p, 'reason':'illegal_or_malformed'})

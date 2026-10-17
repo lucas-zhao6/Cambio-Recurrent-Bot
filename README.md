@@ -10,10 +10,11 @@ restart. Required service variables are `CAMBIO_PUBLIC_ORIGIN` (an HTTPS origin)
 and a stable `CAMBIO_SECRET_KEY` supplied privately through Railway variables.
 Health endpoint: `/healthz`. Railway supplies `PORT`.
 
-The approved responsive UI is enabled by the production entrypoint. OPD (the
-original frozen student) is the default. The picker is ordered OPD, Belief Rollout,
-Tree Search, then the three Base styles. The original frozen student checkpoint
-is verified by SHA-256 before serving traffic; no training runs inside this service.
+The approved responsive UI is enabled by the production entrypoint. Belief Rollout
+is the explicit default, followed by Tree Search and the three Base styles. OPD
+is temporarily offline for the variable-hand rules: it is absent from the picker
+and rejected by server-side seat creation/dealing. Its frozen checkpoint remains
+unchanged for offline work; normal serving does not load it. No training runs here.
 
 `MANIFEST.json` identifies the reviewed runtime snapshot. The application derives
 from https://github.com/HannahHughes30/cambio.ai and the local CambioBot work.
@@ -29,9 +30,9 @@ Cleanup runs every minute and before room creation/access; the cap remains eight
 
 ## Portfolio embed
 
-`/embed` serves a guided two-player game against the original OPD Student. It
-uses the same authenticated room/seat transport and frozen CPU policy as the
-full game. `/embed-assets/*` serves its dedicated interface assets. Only the
+`/embed` serves a guided two-player game explicitly labeled Belief Rollout. It
+uses the same authenticated room/seat transport and native non-neural policy as
+the full game. Existing OPD seats are never silently converted. `/embed-assets/*` serves its dedicated interface assets. Only the
 embed document permits framing, restricted to `lucas-zhao.com`,
 `www.lucas-zhao.com`, and this service itself. Other pages retain frame denial;
 Socket.IO remains restricted to the game origin. No wildcard CORS, cookie,
@@ -82,8 +83,8 @@ Dieter, Me, Michael. Rotation follows occupied seat identities, including bots;
 reconnects and host transfers do not reset it. Departed seats are removed from the
 cycle, new seats append after those waiting, and failed deals do not consume a
 turn. Returning to the same lobby preserves the cycle; a new table starts fresh.
-The engine rules, known-card snap legality, bot legal memory and frozen model are
-unchanged. Each new game's policies receive the correct rotated seat indexes.
+Each new game's policies receive the correct rotated seat indexes. Bot legal memory
+tracks all public reveals independently of the card visibility setting.
 
 Verification in a runtime with the optional CPU student installed:
 
@@ -100,12 +101,13 @@ in-memory room storage still loses games on a service restart. No deployment
 or push is performed as part of preparing this feature.
 
 
-## Private gameplay replays (disabled until storage is provisioned)
+## Private gameplay replays
 
 Recording collects rounds containing human seats only. There is no recording
 notice or opt-out UI, per the owner's request. No training, external upload or
-public replay endpoint is included. The current Railway service has no volume:
-its container filesystem is ephemeral, so do not enable collection there yet.
+public replay endpoint is included. Production uses the existing approved 5 GB volume mounted at `/data`, with a
+1 GiB compressed-payload cap. Preserve that volume on every release. Local previews
+keep recording disabled; no additional resource is needed for these rules.
 
 The backend uses a private SQLite append spool with full synchronous transactions
 and per-frame compression while a game is active. On completion it compacts the
@@ -236,3 +238,21 @@ creates one full synthetic replay with status `synthetic` (excluded from complet
 human exports), stores a private checksum marker, then verifies that same replay
 on subsequent startup. Disable the flag after successful restart verification.
 No private card payloads are logged; only synthetic episode ID/checksum/count.
+
+
+## Public snap attempts and growing hands
+
+Every nonempty seat gets one optional snap opportunity after a discard and any
+associated drawn-card power. Any subset of own cards may be attempted, checked
+against the original discard rank. Each attempt reveals publicly; matches leave
+the hand, misses return and each adds one unseen penalty card. Public knowledge
+persists; penalty faces remain private. If no drawable cards remain even after
+recycling, the round ends and current hands are scored. There is no hand-size cap.
+
+Non-neural heuristics/search policies retain conservative known-match candidates;
+unknown guesses are not forced on them. All policies use complete variable-length
+observations. Sampled worlds preserve card conservation and authorized knowledge.
+Five/six cards use three columns; above six, visible continuation and scrolling
+keep every slot reachable. Penalties reserve final slots before sequential flight.
+Replay rules/schema identify these public attempts as house-v1.5-public-snap-attempts
+and custom-game-action-v3-public-snap-attempts.

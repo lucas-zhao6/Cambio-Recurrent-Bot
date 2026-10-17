@@ -229,7 +229,7 @@ function mountTableLayout() {
                     <dt>Black K</dt><dd>Select your card and an opponent’s, peek at both, then decide whether to swap.</dd>
                 </dl>
             </li>
-            <li><strong>Snap matching ranks.</strong> After either player’s turn, discard any number of known matches from your hand. Snapping is optional and never activates powers.</li>
+            <li><strong>Snap matching ranks.</strong> Select any of your cards after a discard. Matches leave your hand; each miss is revealed to everyone, returns to your hand, and adds one unseen penalty card. Rank must match, not point value. Snapping is optional and never activates powers.</li>
             <li><strong>Call Cambio at the end of your turn.</strong> Each opponent gets one final turn. An empty hand automatically calls Cambio when your next turn starts.</li>
             <li><strong>Lowest total wins.</strong> A = 1; 2–10 = face value; J, Q and black K = 10; red K = −1; Joker = 0. Tied lowest totals draw. No calling bonus or penalty.</li>
         </ol>
@@ -366,21 +366,22 @@ function renderDecision(state) {
         button('Swap',find('confirm_swap'));
         button('Keep',find('keep'),'btn-secondary');
     } else if (state.phase === 'snap') {
-        text.textContent = 'Select matching cards.';
-        const allowed = new Set(legal.flatMap(a => a.args));
+        text.textContent = 'Select matching ranks. Each miss adds a card.';
+        const allowed = new Set(state.snap_targets || state.own_hand.map(c => c.position));
         const selected = new Set();
         button('Skip',find('snap'),'btn-secondary');
         const confirm = document.createElement('button');
         confirm.className = 'btn btn-primary';
         confirm.textContent = 'Snap';
         confirm.disabled = true;
-        confirm.onclick = () => submitAction(find('snap',[...selected].sort((a,b)=>a-b)));
+        confirm.onclick = () => submitAction({kind:'snap',args:[...selected].sort((a,b)=>a-b)});
         buttons.appendChild(confirm);
         makeHandClickable(pos => {
             if (!allowed.has(pos)) return;
             if (selected.has(pos)) selected.delete(pos); else selected.add(pos);
             const card = document.querySelector(`#your-hand .card[data-position="${pos}"]`);
             card.classList.toggle('card-selected',selected.has(pos));
+            card.setAttribute('aria-pressed',String(selected.has(pos)));
             confirm.disabled = !selected.size;
             confirm.textContent = selected.size ? `Snap ${selected.size} card${selected.size === 1 ? '' : 's'}` : 'Snap';
         }, false, pos => allowed.has(pos));
@@ -482,7 +483,12 @@ function renderOpponents(opponents) {
             if (i < 2) bottomRow.push(i);
             else topRow.push(i);
         }
-        const ordered = [...topRow, ...bottomRow];
+        const ordered = opp.hand_size>4 ? [...topRow.slice(0,3), ...bottomRow, ...topRow.slice(3)] : [...topRow,...bottomRow];
+        hand.classList.toggle('wide-hand',opp.hand_size>4);
+        div.classList.toggle('overflow-hand',opp.hand_size>6);
+        hand.classList.toggle('scrolling-hand',opp.hand_size>6);
+        hand.setAttribute('aria-label',`${opp.name}'s hand, ${opp.hand_size} cards`);
+        hand.tabIndex=opp.hand_size>6?0:-1;
 
         ordered.forEach(i => {
             const cardData = opp.cards && opp.cards[i];
@@ -512,7 +518,11 @@ function renderHand(hand) {
     // Reorder: positions 2+ (top/far), then 0,1 (bottom/close to player)
     const bottom = hand.filter(c => c.position < 2);
     const top = hand.filter(c => c.position >= 2);
-    const ordered = [...top, ...bottom];
+    const ordered = hand.length>4 ? [...top.slice(0,3), ...bottom, ...top.slice(3)] : [...top,...bottom];
+    container.classList.toggle('wide-hand',hand.length>4);
+    container.classList.toggle('scrolling-hand',hand.length>6);
+    container.setAttribute('aria-label',`Your hand, ${hand.length} cards${hand.length>6?'. Scroll for more.':''}`);
+    container.tabIndex=hand.length>6?0:-1;
 
     ordered.forEach(c => {
         const card = document.createElement('button');
@@ -686,7 +696,7 @@ async function runMotion(element, frames, duration, signal) {
     finally { signal.removeEventListener('abort',cancel); }
 }
 
-async function flyCard(data, from, to, signal, bend=0) {
+async function flyCard(data, from, to, signal, bend=0, duration=1200) {
     if (!from || !to || signal.aborted) return;
     const ghost = motionCard(data, from);
     const dx = to.left - from.left, dy = to.top - from.top;
@@ -697,7 +707,7 @@ async function flyCard(data, from, to, signal, bend=0) {
         {transform:`translate(${dx/2+bend}px,${dy/2-22}px) rotate(${bend ? 8 : -5}deg)`,offset:.5},
         {transform:`translate(${dx}px,${dy}px) rotate(0deg) scale(${scaleX},${scaleY})`}
     ];
-    try { await runMotion(ghost, frames, 1200, signal); }
+    try { await runMotion(ghost, frames, duration, signal); }
     finally { ghost.remove(); }
 }
 
@@ -720,6 +730,7 @@ async function animateMove(before, after, signal) {
         return;
     }
     const sources = [];
+    let snapTop = null;
     const hide = el => { if (el) { el.classList.add('motion-source'); sources.push(el); } };
     const deck = document.querySelector('.deck-card').getBoundingClientRect();
     const discard = document.getElementById('discard-pile').getBoundingClientRect();
@@ -750,13 +761,68 @@ async function animateMove(before, after, signal) {
                 flyCard(observedCard(before,...a),ra,rb,signal,-30),
                 flyCard(observedCard(before,...b),rb,ra,signal,30)
             ]);
-        } else if (move.kind === 'snap') {
+        } else if (move.kind === 'snap_attempts') {
+            await CambioPlayback.playSnapAttempts(move.attempts, {
+                attempt: async attempt => {
+                    const el = slotElement(before,move.actor,attempt.position);
+                    el?.scrollIntoView({block:'nearest',inline:'nearest'});
+                    const from = el?.getBoundingClientRect() || origin(move.actor);
+                    const attemptDiscard = document.getElementById('discard-pile').getBoundingClientRect();
+                    if(snapTop)Object.assign(snapTop.style,{left:`${attemptDiscard.left}px`,top:`${attemptDiscard.top}px`});
+                    hide(el);
+                    const who = move.actor === before.your_index ? 'You' : before.opponents.find(p=>p.index===move.actor)?.name || 'Player';
+                    caption.textContent = `${who}: card ${attempt.position} against ${move.targetRank}`;
+                    await flyCard(observedCard(before,move.actor,attempt.position),from,attemptDiscard,signal,0,550);
+                    if (signal.aborted) return;
+                    const face = motionCard(attempt.card,attemptDiscard);
+                    try {
+                        caption.textContent = `${attempt.card.rank} ${attempt.correct ? 'matches' : 'does not match'} ${move.targetRank}${attempt.correct ? '' : ' — returns to hand'}`;
+                        if (attempt.correct) {
+                            await CambioPlayback.pause(450,signal);
+                            snapTop?.remove(); snapTop=face;
+                        }
+                        else {
+                            face.classList.add('snap-miss');
+                            const frames = matchMedia('(prefers-reduced-motion: reduce)').matches ? [{opacity:1},{opacity:.45},{opacity:1}] :
+                                [{transform:'translateX(0)'},{transform:'translateX(-9px)'},{transform:'translateX(9px)'},{transform:'translateX(-7px)'},{transform:'translateX(7px)'},{transform:'translateX(0)'}];
+                            await runMotion(face,frames,700,signal);
+                        }
+                    } finally { if (!attempt.correct) face.remove(); }
+                    if (!attempt.correct && !signal.aborted) {
+                        await flyCard(attempt.card,attemptDiscard,from,signal,0,500);
+                        el?.classList.remove('motion-source');
+                    }
+                },
+                preparePenalties: () => {
+                    // Attempts used original slots. Now compact survivors and reserve
+                    // every final penalty slot before any incoming card is painted.
+                    renderState({...before, own_hand:after.own_hand, opponents:after.opponents, discard_top:after.discard_top});
+                    snapTop?.remove(); snapTop=null;
+                    for (const attempt of move.attempts) {
+                        if (attempt.penalty_position != null) hide(slotElement(after,move.actor,attempt.penalty_position));
+                    }
+                    document.getElementById('turn-indicator').textContent='Playing move…';
+                },
+                penalty: async attempt => {
+                    const target = slotElement(after,move.actor,attempt.penalty_position);
+                    target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+                    caption.textContent = 'One unseen penalty card';
+                    await CambioPlayback.landPenalty({source:document.querySelector('.deck-card'), target,
+                        createGhost:rect=>motionCard(null,rect),
+                        reduced:matchMedia('(prefers-reduced-motion: reduce)').matches},signal);
+                }
+            },signal);
+        } else if (move.kind === 'snap' || move.kind === 'penalty') {
             await Promise.all(move.slots.map(async slot => {
                 const el = slotElement(before,...slot);
                 const rect = el?.getBoundingClientRect();
                 hide(el);
                 await flyCard(observedCard(before,...slot),rect,discard,signal);
             }));
+            if(move.penalties?.length) {
+                const target=slotElement(before,move.actor,0)?.getBoundingClientRect();
+                await Promise.all(move.penalties.map(()=>flyCard(null,deck,target,signal)));
+            }
         } else if (move.kind === 'peek') {
             await Promise.all(move.slots.map(async slot => {
                 const el = slotElement(before,...slot);
@@ -776,6 +842,7 @@ async function animateMove(before, after, signal) {
             await CambioPlayback.pause(move.kind === 'call' ? 1500 : 650,signal);
         }
     } finally {
+        snapTop?.remove();
         sources.forEach(el => el.classList.remove('motion-source'));
         document.querySelector('.play-table').classList.remove('motion-cambio');
     }
