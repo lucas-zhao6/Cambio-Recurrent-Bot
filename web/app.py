@@ -6,6 +6,7 @@ from functools import wraps
 from flask import Flask, render_template, redirect, url_for, session, request
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from web.rooms import RoomRegistry
+from web.replays import ReplayStore
 from web.house_manager import BOT_TYPES
 from web.student_policy import student_status
 
@@ -15,7 +16,7 @@ app.config.update(SECRET_KEY=os.environ.get('CAMBIO_SECRET_KEY') or secrets.toke
                   SESSION_COOKIE_SECURE=os.environ.get('CAMBIO_SECURE_COOKIE') == '1',
                   MAX_CONTENT_LENGTH=16384)
 socketio = SocketIO(app, async_mode='threading', max_http_buffer_size=16384)
-registry = RoomRegistry(socketio)
+registry = RoomRegistry(socketio, replay_store=ReplayStore.from_environment())
 
 
 @app.before_request
@@ -131,6 +132,7 @@ def unbind():
         if room:
             with room.lock:
                 room.connections.pop(request.sid, None)
+                if seat not in room.connections.values(): room.manager.replay.connection(seat, False)
                 if seat not in room.connections.values(): room.disconnected_since.setdefault(seat, time.monotonic())
                 broadcast(room)
 
@@ -142,6 +144,7 @@ def bind(room):
     registry.bindings[request.sid] = (room.code, identity, seat)
     room.connections[request.sid] = seat
     room.disconnected_since.pop(seat, None)
+    room.manager.replay.connection(seat, True)
     join_room(room.code)
     join_room(f'{room.code}:seat:{seat}')
     emit('room_joined', room.public(identity))
@@ -184,6 +187,19 @@ def add_bot(data):
             raise ValueError('Choose a bot style available in this lobby. Friends join using the room link.')
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 20: raise ValueError('Use a bot name between 1 and 20 characters.')
         room.manager.add_lobby_player(secrets.token_hex(12), name.strip(), kind)
+        registry.activity(room)
+        broadcast(room)
+
+
+@socketio.on('set_card_visibility')
+@guarded
+def set_card_visibility(data):
+    room, _ = bound(data, host=True)
+    with room.lock:
+        changed=room.manager.set_card_visibility(data.get('keep_cards_visible'))
+        if changed and room.manager.game_active and room.manager.game.phase != 'over':
+            message=room.chat.announce_visibility(room.manager.next_keep_cards_visible)
+            socketio.emit('chat_message',message,to=room.code)
         registry.activity(room)
         broadcast(room)
 
@@ -233,6 +249,24 @@ def decision(data):
     choice = data.get('decision')
     if room.manager.submit_decision(seat, choice) and choice.get('kind') != 'draw':
         registry.activity(room)  # draw is automatic in the browser, not human activity
+
+
+@socketio.on('opening_ready')
+@guarded
+def opening_ready(data):
+    room, seat = bound(data)
+    if data.get('player_id',seat) != seat: raise ValueError('You can only ready your own seat.')
+    if room.manager.acknowledge_opening(seat,data.get('round_id')):
+        registry.activity(room)
+
+
+@socketio.on('replay_presented')
+@guarded
+def replay_presented(data):
+    room, seat = bound(data)
+    with room.lock:
+        if data.get('round_id') == room.manager.round_id:
+            room.manager.replay.ready(seat, data.get('revision'), data.get('peek_visible'), data.get('interactive'))
 
 
 @socketio.on('play_again_same')

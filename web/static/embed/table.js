@@ -7,9 +7,14 @@
   const notify = (type, data={}) => parent.postMessage({type,...data},parentOrigin);
   let step=0, practice=0, mode='guide', socket, room, state, busy=false, selected=[], adding=false, starting=false, helpOpen=false;
   let motionCaption = '';
+  let lastReplayPresentation = null;
   const motion = CambioEmbedMotion.create({card:(...args)=>card(...args), say:(...args)=>say(...args), call:updateCallNotice, caption:text=>{motionCaption=text;showMotion();}});
   const playback = new CambioPlayback.Playback({hold:1000, animate:motion.animate,
-    present:(data,interactive)=>{state=data;busy=!interactive||!socket?.connected;selected=[];mode='game';helpOpen=false;render();if(!interactive)showMotion();},
+    present:(data,interactive)=>{state=data;busy=!interactive||!socket?.connected;selected=[];mode='game';helpOpen=false;render();if(!interactive)showMotion();
+      if(data.replay_recording&&socket?.connected){
+        const key=JSON.stringify([data.round_id,data.revision,Boolean(data.peek?.length||data.opening_cards?.length),interactive]);
+        if(key!==lastReplayPresentation){lastReplayPresentation=key;send('replay_presented',{round_id:data.round_id,revision:data.revision,peek_visible:Boolean(data.peek?.length||data.opening_cards?.length),interactive});}
+      }},
     busy:value=>{busy=value||!socket?.connected;if(!value){motion.clear();motionCaption='';}},
     onError:error=>console.error('Cambio playback',error)
   });
@@ -148,12 +153,12 @@
     notify('cambio-interaction');mode='connecting';resetControls();$('title').textContent=say('Dealing your table…','正在发牌…');$('instruction').textContent=say('Just you and OPD Student.','只有你和 OPD Student。');
     if(typeof io!=='function'){fail(say('The table could not connect. Please retry.','无法连接牌桌，请重试。'));return;}
     socket=io({autoConnect:false});
-    socket.on('connect',()=>{playback.reset();busy=false;room?send('join_room',{name:'You'}):send('create_room',{name:'You'});});
+    socket.on('connect',()=>{lastReplayPresentation=null;playback.reset();busy=false;room?send('join_room',{name:'You'}):send('create_room',{name:'You'});});
     socket.on('room_joined',data=>{room=data;if(data.active){mode='game';return;}if(data.players.length===1&&!adding){adding=true;send('add_player',{name:'OPD Student',type:'distilled_student'});}});
     socket.on('lobby_state',data=>{room=data;if(!data.active&&data.players.length===2&&!starting){starting=true;send('start_game');}});
     socket.on('game_started',()=>{mode='game';send('join_game');});
     socket.on('house_state',data=>playback.receive(data));
-    socket.on('disconnect',()=>{playback.reset();busy=true;if(state)render();$('status').textContent=say('Connection lost. Reconnecting to your seat…','连接中断，正在重新连接你的座位…');});
+    socket.on('disconnect',()=>{playback.reset();busy=true;if(state){state={...state,peek:null,opening_cards:[]};render();}$('status').textContent=say('Connection lost. Reconnecting to your seat…','连接中断，正在重新连接你的座位…');});
     socket.on('connect_error',()=>{fail(say('Unable to connect. Retry or open the full game.','无法连接，请重试或打开完整游戏。'));});
     socket.on('error',data=>{busy=false;if(state)render();$('error').textContent=data.message;if(!state)retryButton();});
     socket.on('recovery_state',data=>{if(data.bot_error){busy=true;if(state)render();$('error').textContent=say('OPD Student is unavailable. This table is paused; no other bot will take its place.','OPD Student 暂时不可用，牌桌已暂停，不会替换为其他机器人。');}});
@@ -194,6 +199,8 @@
     const s=state,own=s.your_index;
     updateCallNotice(s);
     const showHand=(cards,owner)=>cards.map(c=>{
+      const peek=[...(s.opening_cards||[]),...(s.peek||[])].find(p=>p.owner===owner&&p.position===c.position);
+      if(peek)c={...c,...peek,known:true};
       let mark=s.phase==='snap'?owner===own&&selected.includes(c.position):s.phase==='blind_swap'?selected[0]===owner&&selected[1]===c.position:s.phase==='king_target'?owner===own&&selected[0]===c.position:false;
       if(s.phase==='king_decide')mark=owner===own?c.position===s.king_targets[0]:owner===s.king_targets[1]&&c.position===s.king_targets[2];
       return card(c,selectable(owner,c.position)?()=>choose(owner,c.position):null,mark);
@@ -203,6 +210,12 @@
     $('deck-label').textContent=say(`Deck · ${s.deck_count}`,`摸牌堆 · ${s.deck_count}`);
     $('held-wrap').hidden=!s.held;if(s.held)$('held').replaceChildren(card(s.held));
     $('step').textContent=s.phase==='over'?say('Round complete','本局结束'):s.cambio_called?say('Final turn','最后一回合'):say('Lowest total wins','点数最低者获胜');
+    if(s.phase==='opening'){
+      $('title').textContent=say('Opening peek','开局看牌');
+      $('instruction').textContent=s.opening_pending?say('Remember your bottom two cards.','记住下面两张牌。'):say('Waiting for everyone to be ready…','等待所有玩家准备好…');
+      if(s.opening_pending)button(say('Ready','准备好了'),()=>{if(busy||!socket.connected)return;busy=true;state={...state,opening_cards:[]};render();send('opening_ready',{round_id:s.round_id});},true,busy);
+      return;
+    }
     if(helpOpen){$('title').textContent=say('Rules at a glance','规则速览');$('instruction').textContent=say('Draw from the deck. Replace a card or discard your draw. Only the drawn discard can activate a power. Snap known matching ranks, then choose whether to call Cambio at the end of your turn.','从摸牌堆取一张牌，换手牌或弃掉。只有弃掉刚摸的牌才能触发技能。可甩掉已知同牌面的牌，再在回合结束时决定是否喊 Cambio。');$('guide-extra').textContent=say('7/8: peek yours · 9/10: peek theirs · J/Q: swap · black K: peek both, then optionally swap. A=1, J/Q/black K=10, red K=−1, Joker=0. Others: face value. One final opposing turn after a call.','7/8 看自己 · 9/10 看对方 · J/Q 交换 · 黑 K 看两张再决定是否交换。A=1，J/Q/黑 K=10，红 K=−1，Joker=0，其他按牌面计分。喊停后对方还有一回合。');return;}
     const instructions={
       draw:[say('Your turn.','轮到你了。'),say('Click the deck to draw a card.','点击摸牌堆取一张牌。')],
@@ -211,7 +224,7 @@
       peek_other:[say('A little information.','了解对方的牌。'),say('Click a highlighted OPD Student card to peek.','点击 OPD Student 亮起的牌来查看。')],
       blind_swap:[say('Trade places.','交换位置。'),selected.length?say('Now choose the second card. Click the first again to cancel.','现在选择第二张牌。再次点击第一张可以取消。'):say('Choose any two cards to swap. Start with a highlighted card.','选择任意两张牌交换。先点一张亮起的牌。')],
       king_target:[say('Peek before you swap.','先看，再决定。'),selected.length?say('Now select an OPD Student card. You will see both before deciding.','再选一张 OPD Student 的牌。看过两张后再决定是否交换。'):say('Choose one of your cards, then one of theirs.','先选自己的一张牌，再选对方的一张。')],
-      king_decide:[say('Make the trade?','要交换吗？'),say('Both selected cards are now visible. Swap this pair or keep them where they are.','两张选中的牌已翻开。可以交换，也可以保持原位。')],
+      king_decide:[say('Make the trade?','要交换吗？'),say('Swap the selected pair or keep them where they are.','可以交换选中的两张牌，也可以保持原位。')],
       snap:[say('A match to shed?','甩掉相同牌面。'),say('Select highlighted cards matching the discard’s rank, then Snap. You can also pass.','选择亮起的同牌面手牌，再点击甩牌；也可以跳过。')],
       call:[say('Ready to call it?','准备喊停了吗？'),say('Call Cambio if you think your total is lowest. OPD Student gets one final turn. Or continue playing.','认为自己的点数最低就喊 Cambio。OPD Student 还有最后一回合；也可以继续游戏。')]
     };

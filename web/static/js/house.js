@@ -7,6 +7,7 @@ function renderPresence() {
     document.getElementById('presence').textContent = connectedPlayers.map(p => `${p.name}${p.type !== 'human' ? ' · Bot' : coveredSeats.has(p.id) ? ' · Temporary bot' : p.connected ? ' · Online' : ' · Reconnecting'}`).join('  /  ');
 }
 let pendingSubmission = false;
+let lastReplayPresentation = null;
 let lastAutoDraw = null;
 let playback = null;
 let bufferedStates = [];
@@ -20,14 +21,43 @@ playbackScript.onload = () => {
 };
 playbackScript.onerror = () => {
     playbackFailed = true;
-    if (bufferedStates.length) presentState(bufferedStates.at(-1), true);
+    bufferedStates.forEach(presentFallback);
     bufferedStates = [];
 };
 document.head.appendChild(playbackScript);
 
 mountTableLayout();
 
+const visibilityControl = document.getElementById('card-visibility-control');
+const visibilityToggle = document.getElementById('keep-cards-visible');
+let keepCardsVisible = false;
+let fallbackPeekTimer = null;
+let fallbackQueue = [];
+let fallbackState = null;
+let fallbackRevision = -1;
+function resetFallback() {
+    clearTimeout(fallbackPeekTimer);
+    fallbackPeekTimer = null;
+    fallbackQueue = [];
+    fallbackState = null;
+    fallbackRevision = -1;
+}
+function updateCardVisibility(data) {
+    roomHost = data.is_host;
+    visibilityControl.hidden = !roomHost;
+    visibilityToggle.disabled = !roomHost || !socket.connected;
+    keepCardsVisible = data.next_keep_cards_visible === true;
+    visibilityToggle.checked = keepCardsVisible;
+}
+socket.on('room_joined', updateCardVisibility);
+socket.on('lobby_state', updateCardVisibility);
+visibilityToggle.addEventListener('change', () => {
+    visibilityToggle.disabled = true;
+    socket.emit('set_card_visibility', {room_code:ROOM_CODE, keep_cards_visible:visibilityToggle.checked});
+});
+
 socket.on('connect', () => {
+    lastReplayPresentation = null;
     document.getElementById('connection-status').textContent = 'Connected';
     pendingSubmission = false;
     lastAutoDraw = null;
@@ -38,6 +68,11 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
     document.getElementById('connection-status').textContent = 'Connection lost · Reconnecting…';
     pendingSubmission = true;
+    visibilityToggle.disabled = true;
+    resetFallback();
+    bufferedStates = [];
+    if (playback) playback.reset();
+    if (currentState) presentState({...currentState,peek:null,opening_cards:[]}, false);
     clearCardClickHandlers();
     document.querySelectorAll('#prompt-buttons button').forEach(b => {b.disabled = true;});
 });
@@ -55,20 +90,63 @@ socket.on('house_state', state => {
     // Covers the fallback renderer too, and existing in-memory server logs.
     state = {...state, log:(state.log || []).filter(line => !line.endsWith(' passed the snap opportunity.'))};
     if (playback) playback.receive(state);
-    else if (playbackFailed) presentState(state, true);
+    else if (playbackFailed) presentFallback(state);
     else bufferedStates.push(state);
 });
+
+function presentFallback(state) {
+    if (fallbackState && state.round_id !== fallbackState.round_id) resetFallback();
+    if (state.revision <= fallbackRevision) return;
+    fallbackRevision = state.revision;
+    fallbackQueue.push(state);
+    if (!fallbackPeekTimer) drainFallback();
+}
+function drainFallback() {
+    while (fallbackQueue.length) {
+        fallbackState = fallbackQueue.shift();
+        if (fallbackState.peek?.length) {
+            pendingSubmission = true;
+            setPlaybackBusy(true);
+            presentState(fallbackState, false);
+            fallbackPeekTimer = setTimeout(() => {
+                fallbackPeekTimer = null;
+                fallbackState = {...fallbackState,peek:null};
+                presentState(fallbackState, false);
+                drainFallback();
+            }, 3500);
+            return;
+        }
+    }
+    setPlaybackBusy(false);
+    if (fallbackState) presentState(fallbackState, true);
+}
+
+function presentedHand(state, owner, cards) {
+    return cards.map(card => {
+        const peek = [...(state.opening_cards || []),...(state.peek || [])].find(p => p.owner === owner && p.position === card.position);
+        return peek ? {...card,...peek,known:true} : card;
+    });
+}
 
 function presentState(state, interactive) {
     currentState = state;
     clearCardClickHandlers();
     renderState(state);
     if (!interactive) {
+        document.querySelectorAll('#prompt-buttons button').forEach(button => {button.disabled = true;});
         const turn = document.getElementById('turn-indicator');
         turn.textContent = 'Playing move…';
         turn.className = 'turn-indicator waiting';
     }
     if (state.phase !== 'over') document.getElementById('game-over').classList.add('hidden');
+    if (state.replay_recording && socket.connected) {
+        const key = JSON.stringify([state.round_id,state.revision,Boolean(state.peek?.length || state.opening_cards?.length),interactive]);
+        if (lastReplayPresentation !== key) {
+            lastReplayPresentation = key;
+            socket.emit('replay_presented', {room_code:ROOM_CODE, round_id:state.round_id,
+                revision:state.revision, peek_visible:Boolean(state.peek?.length || state.opening_cards?.length), interactive});
+        }
+    }
     if (interactive) {
         pendingSubmission = !socket.connected;
         if (socket.connected) renderDecision(state);
@@ -92,6 +170,8 @@ function setPlaybackBusy(busy) {
 }
 socket.on('error', data => {
     pendingSubmission = false;
+    visibilityToggle.checked = keepCardsVisible;
+    visibilityToggle.disabled = !roomHost || !socket.connected;
     if (currentState && !playback?.busy) { clearCardClickHandlers(); renderDecision(currentState); }
     document.getElementById('prompt-area').classList.remove('hidden');
     document.getElementById('table-error').textContent = data.message;
@@ -157,7 +237,7 @@ function mountTableLayout() {
     for (const element of [prompt, document.querySelector('.log-section')]) sidebar.appendChild(element);
     const tableColumn = document.createElement('div');
     tableColumn.className = 'table-column';
-    tableColumn.append(table, rules);
+    tableColumn.append(table, rules, document.getElementById('card-visibility-control'));
     layout.append(tableColumn, sidebar);
     document.querySelector('.game-container').insertBefore(layout, document.getElementById('game-over'));
 }
@@ -179,6 +259,17 @@ function escapeHtml(value) {
     return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+function readyOpening() {
+    if (!socket.connected || pendingSubmission || !currentState?.opening_pending) return;
+    pendingSubmission = true;
+    document.querySelectorAll('#prompt-buttons button').forEach(b => {b.disabled = true;});
+    // Hide this seat's opening peek immediately on Ready; a reconnect restores
+    // it only if the server did not receive the acknowledgement.
+    currentState = {...currentState, opening_cards:[]};
+    renderState(currentState);
+    socket.emit('opening_ready', {room_code:ROOM_CODE, round_id:currentState.round_id});
+}
+
 function submitAction(action) {
     if (!socket.connected || pendingSubmission || playback?.busy || !action) return;
     pendingSubmission = true;
@@ -195,6 +286,12 @@ function renderDecision(state) {
     area.classList.remove('hidden');
     buttons.innerHTML = '';
     const legal = state.legal;
+    if (state.phase === 'opening') {
+        document.getElementById('phase-title').textContent = 'Opening peek';
+        text.textContent = state.opening_pending ? 'Remember your bottom two cards.' : 'Waiting for everyone to be ready…';
+        if (state.opening_pending) addButton(buttons, 'Ready', readyOpening);
+        return;
+    }
     const titles = {draw:'Drawing…', action:'Your draw', peek_own:'Peek at your hand', peek_other:'Peek at an opponent', blind_swap:'Swap two cards', king_target:'Checked swap', king_decide:'Swap cards?', snap:'Snap', call:'End your turn', over:'Round complete'};
     document.getElementById('phase-title').textContent = legal.length ? (titles[state.phase] || 'Your move') : (state.phase === 'over' ? 'Round complete' : 'Across the table');
     if (!legal.length) {
@@ -262,7 +359,8 @@ function renderDecision(state) {
         const opponent = state.opponents.find(o => o.index === q);
         const card = opponent.cards.find(c => c.position === pos);
         const ownCard = state.own_hand.find(c => c.position === own);
-        text.innerHTML = `<div class="checked-swap-pair"><div>${buildPromptCard(ownCard.rank,ownCard.suit)}<span>You · card ${own}</span></div><span aria-hidden="true">↔</span><div>${buildPromptCard(card.rank,card.suit)}<span>${escapeHtml(opponent.name)} · card ${pos}</span></div></div>`;
+        const face = c => c.known ? buildPromptCard(c.rank,c.suit) : '<div class="card card-back prompt-card" aria-label="Face-down card"></div>';
+        text.innerHTML = `<div class="checked-swap-pair"><div>${face(ownCard)}<span>You · card ${own}</span></div><span aria-hidden="true">↔</span><div>${face(card)}<span>${escapeHtml(opponent.name)} · card ${pos}</span></div></div>`;
         markSelected(state.your_index, own);
         markSelected(q, pos);
         button('Swap',find('confirm_swap'));
@@ -356,10 +454,10 @@ function renderState(state) {
     }
 
     // Opponents
-    renderOpponents(state.opponents);
+    renderOpponents(state.opponents.map(p => ({...p,cards:presentedHand(state,p.index,p.cards)})));
 
     // Your hand (2x2 grid: positions 2,3 on top, 0,1 on bottom)
-    renderHand(state.own_hand);
+    renderHand(presentedHand(state,state.your_index,state.own_hand));
 
     // Log
     renderLog(state.log || []);

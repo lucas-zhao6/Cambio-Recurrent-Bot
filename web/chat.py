@@ -48,6 +48,15 @@ class RoomChat:
         while len(self.receipts) > 200: self.receipts.popitem(last=False)
         return message, False
 
+    def announce_visibility(self, enabled):
+        """Server-owned bounded system message; client chat cannot spoof it."""
+        self.sequence += 1
+        message={'id':self.sequence, 'sender_id':None, 'sender_name':'Table',
+                 'system':True, 'text':f"Host turned card visibility {'on' if enabled else 'off'} for the next game.",
+                 'sent_at':datetime.now(timezone.utc).isoformat(timespec='milliseconds')}
+        self.messages.append(message)
+        return message
+
     def history(self):
         return {'messages': list(self.messages), 'limit': CHAT_HISTORY_LIMIT,
                 'max_length': CHAT_TEXT_LIMIT}

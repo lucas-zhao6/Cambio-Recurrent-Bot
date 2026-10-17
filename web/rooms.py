@@ -74,14 +74,17 @@ class Room:
         return {'code': self.code, 'players': [dict(p, connected=p['type'] != 'human' or pid in online,
                  host=pid == self.owners.get(self.host)) for pid, p in m.lobby_players.items()],
                 'your_seat': self.owners.get(identity), 'is_host': identity == self.host,
+                'keep_cards_visible': m.keep_cards_visible if m.game_active else m.next_keep_cards_visible,
+                'next_keep_cards_visible': m.next_keep_cards_visible,
                 'active': m.game_active, 'can_start': 2 <= len(m.lobby_players) <= 6 and not m.game_active,
                 'url': f'/room/{self.code}'}
 
 
 class RoomRegistry:
-    def __init__(self, socketio, max_rooms=100, ttl=1800, *, clock=time.monotonic):
+    def __init__(self, socketio, max_rooms=100, ttl=1800, *, clock=time.monotonic, replay_store=None):
         self.socketio, self.max_rooms, self.ttl = socketio, max_rooms, ttl
         self.clock = clock
+        self.replay_store = replay_store
         self.rooms = {}
         self.bindings = {}  # socket -> (room code, identity, seat)
         self.rates = {}
@@ -103,6 +106,7 @@ class RoomRegistry:
             room.closed = True
             room.manager.socketio.closed = True
             # reset invalidates both the round and control epoch of in-flight bots.
+            room.manager.replay.finish('room_closed')
             room.manager.reset()
             sids = set(room.connections) | {sid for sid, b in self.bindings.items() if b[0] == room.code}
             for sid in sids:
@@ -122,6 +126,9 @@ class RoomRegistry:
     def sweep(self):
         with self.lock:
             now = self.clock()
+            if self.replay_store:
+                try: self.replay_store.maintenance()
+                except Exception: logging.getLogger(__name__).error('Replay retention cleanup failed')
             return sum(self.close(room, 'inactive') for room in list(self.rooms.values())
                        if now - room.touched >= self.ttl)
 
@@ -155,6 +162,7 @@ class RoomRegistry:
                 code = ''.join(secrets.choice(alphabet) for _ in range(6))
                 if code not in self.rooms: break
             room = Room(code, identity, HouseManager(RoomTransport(self.socketio, code)), touched=self.clock())
+            room.manager.replay.store = self.replay_store
             self.rooms[code] = room
             self.claim(room, identity, name)
             return room

@@ -16,8 +16,8 @@
     }
 
     class Playback {
-        constructor({present, animate, busy, hold = 600, onError = console.error}) {
-            Object.assign(this, {present, animate, onBusy:busy, hold, onError});
+        constructor({present, animate, busy, hold = 600, peekHold = 3500, onError = console.error}) {
+            Object.assign(this, {present, animate, onBusy:busy, hold, peekHold, onError});
             this.state = null;
             this.queue = [];
             this.busy = false;
@@ -39,7 +39,8 @@
                 this.reset();
                 this.state = state;
                 this.latestRevision = state.revision;
-                this.present(state, true); // Joining/reconnecting never replays old history.
+                if (state.peek?.length) this.drain(true);
+                else this.present(state, true); // Reconnect snapshots have no old peeks.
                 return;
             }
             if (state.revision <= this.latestRevision) return;
@@ -47,13 +48,20 @@
             this.queue.push(state);
             if (!this.busy) this.drain();
         }
-        async drain() {
+        async drain(initialPeek = false) {
             const signal = this.controller.signal;
             this.busy = true;
             this.onBusy(true);
+            if (initialPeek) {
+                this.present(this.state, false);
+                await pause(this.peekHold, signal);
+                if (signal.aborted) return;
+                this.state = {...this.state, peek:null};
+                this.present(this.state, false);
+            }
             while (this.queue.length && !signal.aborted) {
                 const next = this.queue.shift();
-                if (describeMove(this.state, next).kind === 'silent') {
+                if (!next.peek?.length && describeMove(this.state, next).kind === 'silent') {
                     this.state = next;
                     continue;
                 }
@@ -62,7 +70,10 @@
                 if (signal.aborted) return;
                 this.state = next;
                 this.present(next, false);
-                await pause(this.hold, signal);
+                await pause(next.peek?.length ? this.peekHold : this.hold, signal);
+                if (signal.aborted) return;
+                this.state = {...next, peek:null};
+                if (next.peek?.length) this.present(this.state, false);
             }
             if (signal.aborted) return;
             this.busy = false;
@@ -72,6 +83,7 @@
     }
 
     function describeMove(before, after) {
+        if (before.phase === 'opening' && ['opening','draw'].includes(after.phase)) return {kind:'silent'};
         const names = [{index:before.your_index, name:before.your_name}, ...before.opponents];
         const lines = visibleLog(after.log).slice(visibleLog(before.log).length).map(s => s.replace(/^Turn \d+ · /, ''));
         const actor = names.find(p => p.name === before.current_player);

@@ -34,6 +34,7 @@
             if (list.querySelector(`[data-message-id="${message.id}"]`)) continue;
             const row = document.createElement('article'); row.className = 'chat-message'; row.dataset.messageId = message.id;
             if (message.sender_id === PLAYER_ID) row.classList.add('chat-own');
+            if (message.system === true) row.classList.add('chat-system');
             const meta = document.createElement('div'); meta.className = 'chat-meta';
             const author = document.createElement('bdi'); author.className = 'chat-author'; author.textContent = message.sender_name + (message.sender_id === PLAYER_ID ? ' (you)' : '');
             const clock = document.createElement('time'); clock.dateTime = message.sent_at;

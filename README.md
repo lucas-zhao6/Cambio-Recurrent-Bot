@@ -40,3 +40,199 @@ engine, model, capacity, or deployment settings are changed.
 The source of the embed interface is `assets/cambio/embed` in the portfolio
 repository. Copy those files into `web/static/embed` when releasing updates.
 Run `python -m pytest tests/test_embed.py -q` in the game runtime before release.
+
+## Round setup and card visibility
+
+The host-only **Keep cards visible** switch defaults to **off**. It sits beside
+Room link in the pregame lobby, beside Rules and Connection policy during desktop
+play, and in the mobile Table sheet. The switch selects the next game's setting.
+A game locks its visibility when dealt: midgame changes never alter current cards,
+peeks, logs, or reconnect snapshots. Lobby and postgame changes are silent. During
+an active game, each actual change adds a server-owned table chat announcement,
+for example “Host turned card visibility off for the next game.”
+Guests cannot change the setting; pending values synchronize across host tabs,
+reconnects and host transfers, and survive return to the same table's lobby.
+
+Every game starts with an opening peek stage, with either visibility setting.
+Each human sees only their own permitted bottom two cards and clicks **Ready**
+in the actions area. There is no opening timer or automatic readiness. Bots are
+ready immediately, but cannot play while any human is still peeking. Once every
+human is ready, the starting seat draws automatically. Later draws retain their
+existing behavior. Ready is seat-authorized, round-bound and idempotent; simultaneous
+clicks cannot double-draw. In face-down mode, clicking Ready hides that player's
+opening cards while they wait. With visibility on, known cards remain face up.
+
+Reconnects preserve readiness: an unready player may finish their opening peek;
+a ready player does not get it again. Disconnected humans still block the gate.
+The existing 30-second grace policy lets the host explicitly choose temporary bot
+cover, which releases that seat's obligation. A covered player returning before
+the gate opens must ready their own seat; returning after play begins does not
+replay old opening cards. Connected humans are never silently readied.
+
+When visibility is off, ordinary hand snapshots omit card faces and activity uses
+public descriptions. 7/8, 9/10 and black-K power peeks remain one-shot private
+3.5-second reveals. Playback preserves these intervals even during rapid bot moves.
+A checked swap hides both peeked faces before offering Swap or Keep. Public
+discards, legitimate held draws and final results retain normal visibility.
+The portfolio embed understands the same opening gate and private power playback.
+
+The starting seat rotates on every successful deal, independently of scores or
+ties. For Me, Michael, Dieter, the next orders are Michael, Dieter, Me and then
+Dieter, Me, Michael. Rotation follows occupied seat identities, including bots;
+reconnects and host transfers do not reset it. Departed seats are removed from the
+cycle, new seats append after those waiting, and failed deals do not consume a
+turn. Returning to the same lobby preserves the cycle; a new table starts fresh.
+The engine rules, known-card snap legality, bot legal memory and frozen model are
+unchanged. Each new game's policies receive the correct rotated seat indexes.
+
+Verification in a runtime with the optional CPU student installed:
+
+```sh
+python -m pytest tests -q
+node --test tests/*.cjs
+node --check web/static/js/house.js
+node --check web/static/js/house-playback.js
+node --check web/static/js/table-preview.js
+```
+
+Deploy only after active matches finish: the existing single-process,
+in-memory room storage still loses games on a service restart. No deployment
+or push is performed as part of preparing this feature.
+
+
+## Private gameplay replays (disabled until storage is provisioned)
+
+Recording collects rounds containing human seats only. There is no recording
+notice or opt-out UI, per the owner's request. No training, external upload or
+public replay endpoint is included. The current Railway service has no volume:
+its container filesystem is ephemeral, so do not enable collection there yet.
+
+The backend uses a private SQLite append spool with full synchronous transactions
+and per-frame compression while a game is active. On completion it compacts the
+entire game into two gzip JSONL streams, one for player records and one for hidden
+truth, stored as separate archive rows. Repeated history and RNG state compress
+across frames. No game content, timing or sequence numbers are dropped. SQLite
+needs no additional database service.
+
+Compaction verifies the decompressed byte hash and record count before committing.
+Archive insertion, replacement of redundant spool rows, payload-byte accounting
+and free-page reclamation happen in one SQLite transaction. FULL auto-vacuum
+returns freed pages at commit, so old spool allocation does not remain on disk.
+A failure before commit retains the complete spool; a successful commit retains
+the complete archive. Startup/periodic maintenance retries completed spools after
+an interrupted or failed compaction. Active/incomplete games remain append-durable
+spools; restarting marks active episodes interrupted and does not restore rooms.
+No actual human data has been collected or altered during development.
+
+The private local exporter reads either representation from a consistent snapshot
+and writes gzip JSONL copies. It never changes or deletes retained source games.
+Existing un-compacted v1 stores migrate losslessly on startup to FULL auto-vacuum;
+that one-time SQLite VACUUM can temporarily need an additional database-sized file.
+Keep disk headroom for migration and rollback journals.
+
+Provision an authorized persistent volume first, with a dedicated directory
+outside the application tree, mode 0700, writable by container UID 10001. Verify
+that the path is on the volume and survives redeployment, then set these service
+variables (none is a credential):
+
+```text
+CAMBIO_REPLAY_ENABLED=1
+CAMBIO_REPLAY_DURABLE=1
+CAMBIO_REPLAY_DIR=/data/cambio-replays
+CAMBIO_REPLAY_MAX_MIB=128
+```
+
+The durable flag is an operator acknowledgement, not automatic proof of a mount.
+Missing/unwritable/unverified storage disables recording with a clear server log;
+gameplay continues. At runtime storage failure stops that room's collection,
+preserves committed partial data, and logs an error without private payloads.
+The default is off; no local preview collects actual human games.
+
+Limits are deliberately conservative: a default **128 MiB** of compressed payload
+(whole-game archives plus active spools), configurable with
+`CAMBIO_REPLAY_MAX_MIB` from 32 to 4096 after approving sufficient volume capacity.
+A new game requires 8 MiB of free payload headroom. Each active episode is capped
+at 8 MiB, and there is a 5,000-episode limit. The main SQLite file ceiling is the
+payload cap plus the larger of 64 MiB or half the cap: 192 MiB at the default,
+768 MiB at a 512 MiB cap. Allow up to another main-file-sized rollback journal
+(and database-sized temporary space for an existing-store migration). There is
+no WAL: the store deliberately uses SQLite DELETE journaling.
+
+At capacity collection pauses with a server warning showing bytes, cap and episode
+count; an oversized episode remains explicitly incomplete. After 30 days, new
+collection pauses for an operator retention review. **No retained games are
+automatically deleted.** Lossless compaction changes their representation only.
+Operator export/retention/capacity decisions are required before resuming a paused
+store. Warnings contain no private card data, and gameplay keeps working.
+Room expiry and End table never erase stored replays.
+
+Each episode has a fresh random ID and numbered seats, without a cross-game
+player identity. Stored fields include permitted engine observations, every
+accepted action (including passes and automatic draws), structured invalid-action
+categories, server timing, actual viewer-filtered deliveries and private peeks,
+untrusted client presentation acknowledgements, opening-ready events, connection/recovery changes,
+settings, outcome and interrupted boundaries. Engine/rules/deck/action schema,
+source hashes, bot types, temporary cover, quick-bot mode and the frozen model
+hash are recorded. Player names, room/seat/browser tokens, chat, IPs, cookies,
+raw invalid payloads and user-agent strings are excluded. Rejected unbound or
+rate-limited transport traffic is not a gameplay sample.
+
+The `ground_truth` table stores the shuffled world and RNG state separately from
+policy/player records. Both tables are server-private. Never feed hidden truth
+or another player's observation to a policy. In face-down mode engine knowledge
+still remembers previous peeks; human visual-input datasets must use that seat's
+`delivery` records plus the visibility setting and peek timing, not assume the
+engine memory was displayed. Histories are regenerated with numbered pseudonyms
+by an identical shadow engine, leaving the live engine and bot memory untouched.
+
+Timing is server-monotonic per episode. Delivery is not proof of display;
+presentation acknowledgements are untrusted client reports and include whether
+inputs were enabled and peeks visible. Preserve all opportunities, including
+passes, disconnects, animation delays, automatic draws and bot-covered actions;
+do not treat elapsed time since an engine transition as human deliberation time.
+Incomplete, interrupted, storage-error and size-limited episodes are excluded
+from the completed-game exporter. No training dataset or training job is created.
+
+Offline/local export (use a fresh private output directory outside the app):
+
+```sh
+python -m web.replays --directory /data/cambio-replays --export /private-backup/cambio-export
+# Only when hidden-state analysis is explicitly needed:
+python -m web.replays --directory /data/cambio-replays --export /private-backup/cambio-with-truth --include-ground-truth
+```
+
+The exporter takes a consistent read-only snapshot, writes mode-0600 gzip JSONL
+files, and retains the source. Hidden state uses separate `.ground_truth` files;
+it is omitted by default. Keep exports access-restricted and out of public/static
+folders and Git. A volume is persistence, not a backup: arrange an approved local
+or volume snapshot backup and test restore before relying on it. No external
+backup destination or paid storage has been configured by this change.
+
+Deployment remains a single process/replica. Restart/redeploy drops active rooms,
+seats and chat; coordinate it between games. Durable recorded data survives,
+with unfinished matches labelled interrupted. Do not scale replicas against this
+SQLite spool without redesigning ownership and live-room state.
+
+
+### Approved Railway storage deployment
+
+The initial persistent volume is 5,000 MB mounted at `/data`, with
+`CAMBIO_REPLAY_MAX_MIB=1024` (1 GiB payload). The SQLite main-file ceiling is
+1,536 MiB; reserve another 1,536 MiB for a rollback journal and migration headroom.
+At the documented $0.15/GB-month volume rate, even 5 GB used costs about $0.75/month,
+within the approved $1/month additional-storage budget. Compute remains separate.
+
+Use `python -m web.deploy.start` as the start command. Railway mounts volumes as
+root, so `RAILWAY_RUN_UID=0` permits only the bootstrap to initialize the actual
+mounted `/data/cambio-replays` directory as UID/GID10001 with mode0700. The bootstrap
+clears supplementary groups and drops to UID/GID10001 before starting Gunicorn.
+It refuses symlinks or an unmounted fallback; setup failure disables recording
+while the game still runs as the unprivileged app user. Set the existing replay
+variables only after provisioning the approved volume. Verify a marked synthetic
+episode survives a controlled restart before treating storage as verified.
+
+`CAMBIO_REPLAY_VERIFY=1` enables the temporary deployment persistence check: it
+creates one full synthetic replay with status `synthetic` (excluded from completed
+human exports), stores a private checksum marker, then verifies that same replay
+on subsequent startup. Disable the flag after successful restart verification.
+No private card payloads are logged; only synthetic episode ID/checksum/count.

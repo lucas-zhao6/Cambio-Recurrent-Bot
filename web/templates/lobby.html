@@ -22,7 +22,7 @@
             </section>
             <section id="room-panel" class="hidden">
                 <div class="invite-box"><div><span class="panel-eyebrow">Invite your friends</span><strong id="invite-code"></strong></div><button id="copy-link" class="btn btn-secondary">Copy link</button></div>
-                <input id="invite-link" readonly aria-label="Shareable room link">
+                <div class="lobby-room-settings"><details class="invite-link-details"><summary>Room link</summary><input id="invite-link" readonly aria-label="Shareable room link"></details><label id="lobby-visibility-control" class="card-visibility-control" hidden><input id="lobby-keep-cards-visible" type="checkbox" role="switch" disabled><span>Keep cards visible</span></label></div>
                 <div class="seats-heading"><h2>At the table</h2><span id="seat-count"></span></div>
                 <div id="player-list" class="player-list"></div>
                 <form id="bot-form" class="add-player-form hidden">

@@ -12,9 +12,10 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
     $('connection-status').textContent = 'Connection lost · Reconnecting…';
     document.querySelectorAll('button').forEach(b => {b.disabled = true;});
+    $('lobby-keep-cards-visible').disabled = true;
 });
 socket.on('connect_error', () => {$('connection-status').textContent = 'Unable to connect. Reload this page to try again.';});
-socket.on('error', data => {$('error-msg').textContent = data.message;});
+socket.on('error', data => {$('error-msg').textContent = data.message; $('lobby-keep-cards-visible').checked = room?.next_keep_cards_visible === true; $('lobby-keep-cards-visible').disabled = !room?.is_host || !socket.connected;});
 socket.on('room_joined', data => {
     room = data;
     history.replaceState({}, '', data.url);
@@ -22,6 +23,9 @@ socket.on('room_joined', data => {
 });
 socket.on('lobby_state', data => {
     room = data;
+    $('lobby-visibility-control').hidden = !data.is_host;
+    $('lobby-keep-cards-visible').checked = data.next_keep_cards_visible === true;
+    $('lobby-keep-cards-visible').disabled = !data.is_host || !socket.connected;
     $('entry-panel').classList.add('hidden'); $('room-panel').classList.remove('hidden');
     $('invite-code').textContent = data.code;
     $('invite-link').value = location.origin + data.url;
@@ -86,4 +90,9 @@ socket.on('recovery_state', data => {
 $('player-type').addEventListener('change', () => {
     const note = $('student-note');
     if (note) note.hidden = $('player-type').value !== 'distilled_student';
+});
+
+$('lobby-keep-cards-visible').addEventListener('change', () => {
+    $('lobby-keep-cards-visible').disabled = true;
+    send('set_card_visibility', {keep_cards_visible:$('lobby-keep-cards-visible').checked});
 });

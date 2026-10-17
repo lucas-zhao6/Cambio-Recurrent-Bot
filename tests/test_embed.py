@@ -61,7 +61,8 @@ def test_two_embed_visitors_have_private_opd_tables():
             client.emit('join_game', {'room_code':room['code']})
             state = next(item['args'][0] for item in client.get_received() if item['name']=='house_state')
             assert len(state['opponents']) == 1 and state['opponents'][0]['name'] == 'OPD Student'
-            assert sum(c['known'] for c in state['own_hand']) == 2
+            assert state['phase']=='opening' and len(state['opening_cards'])==2
+            assert not any(c['known'] for c in state['own_hand'])
             assert not any(c['known'] for c in state['opponents'][0]['cards'])
         assert rooms[0]['code'] != rooms[1]['code']
         clients[0].emit('decision', {'room_code':rooms[1]['code'], 'decision':{'kind':'draw'}})

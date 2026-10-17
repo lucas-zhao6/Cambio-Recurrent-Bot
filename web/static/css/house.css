@@ -203,3 +203,16 @@ button.btn-end-table { background:#f5e5df; color:#863f32; border:1px solid #bf81
 @media(max-width:679px) { .table-chat { right:12px; bottom:12px; } .chat-panel { max-height:70dvh; } .chat-messages { max-height:230px; } #chat-input { font-size:16px; } .game-container { padding-bottom:80px; } }
 
 @media(max-height:600px) { .chat-retention,.chat-heading span { display:none; } .chat-messages { min-height:30px; } .chat-heading { padding:9px 14px; } .chat-panel { max-height:calc(100dvh - 85px); } }
+
+/* One concise host-only setting, with a native keyboard-accessible switch. */
+.card-visibility-control { display:inline-flex; align-items:center; gap:8px; min-height:24px; margin:0; font-size:11px; color:var(--ink); cursor:pointer; white-space:nowrap; }
+.card-visibility-control[hidden] { display:none; }
+.card-visibility-control input { appearance:none; margin:0; width:28px; height:16px; border:1px solid #879b8b; border-radius:12px; background:#dbe1d4; cursor:pointer; position:relative; flex-shrink:0; }
+.card-visibility-control input::after { content:''; position:absolute; width:10px; height:10px; top:2px; left:2px; background:#fffdf4; border-radius:50%; }
+.card-visibility-control input:checked { background:#315f4b; }
+.card-visibility-control input:checked::after { left:14px; }
+.card-visibility-control input:focus-visible { outline:2px solid #b18a37; outline-offset:3px; }
+.card-visibility-control input:disabled { opacity:.55; cursor:default; }
+.mobile-sheet-content .card-visibility-control { min-height:44px; font-size:14px; }
+
+.chat-system .chat-text { font-style:italic; }

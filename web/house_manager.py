@@ -11,6 +11,7 @@ from custom_game.rollout_baseline import RolloutAgent
 from custom_game.rollout import POMCPAgent
 from custom_game.legacy import LegacyAgent
 from web.student_policy import StudentPolicy, StudentUnavailable
+from web.replays import ReplayRecorder
 
 # Bound CPU work across rooms while keeping every socket handler responsive.
 BOT_SLOTS = threading.BoundedSemaphore(2)
@@ -55,6 +56,14 @@ class HouseManager:
         self.quick_bots=False
         self.recovery_notice=None
         self.on_recovery_change=lambda: None
+        # Presentation only: engine knowledge, legal menus and bot memory stay intact.
+        self.keep_cards_visible=False
+        self.next_keep_cards_visible=False
+        self._starter_queue=[]
+        self._opening_active=False
+        self._opening_waiting=set()
+        self._pending_peeks={}
+        self.replay=ReplayRecorder(self)
 
     def add_lobby_player(self,player_id,name,ptype):
         if ptype not in ('human',)+BOT_TYPES: raise ValueError('Unknown player type')
@@ -71,26 +80,37 @@ class HouseManager:
         with self._lock:
             if not 2<=len(self.lobby_players)<=6: raise ValueError('Need 2–6 players')
             # Construct optional policies before replacing any completed round/lobby.
+            order=[pid for pid in self._starter_queue if pid in self.lobby_players]
+            order.extend(pid for pid in self.lobby_players if pid not in order)
+            participants=OrderedDict((pid,self.lobby_players[pid]) for pid in order)
             policies={}
-            humans={pid:i for i,(pid,info) in enumerate(self.lobby_players.items()) if info['type']=='human'}
-            for i,info in enumerate(self.lobby_players.values()):
+            humans={pid:i for i,(pid,info) in enumerate(participants.items()) if info['type']=='human'}
+            for i,info in enumerate(participants.values()):
                 kind=info['type']
                 if kind=='human': continue
                 policies[i]=(StudentPolicy(i,len(self.lobby_players)) if kind=='distilled_student' else
                              RolloutAgent() if kind in ('rollout','rollout_baseline') else
                              POMCPAgent() if kind=='tree' else
                              LegacyAgent(kind) if kind in ('base','smart','bayesian','bayesian_v2') else HeuristicAgent(kind))
-            game=Game(tuple(p['name'] for p in self.lobby_players.values()))
+            game=Game(tuple(p['name'] for p in participants.values()))
+            self.replay.finish('abandoned')
+            self.lobby_players=participants
+            self._starter_queue=order[1:]+order[:1]
+            self.keep_cards_visible=self.next_keep_cards_visible
             self.round_id=uuid.uuid4().hex
             self._reset_recovery()
             self._view_revisions={}
             self.human_players=humans
             self.policies=policies
             self.game=game
+            self._pending_peeks={}
+            self._opening_waiting=set(humans)
+            self._opening_active=bool(self._opening_waiting)
             self.game_active=True
             self._connected=set()
             self._started=False
             self.last_error=None
+            self.replay.start()
             self._queue_student_observations()
             if not self.human_players: self._launch()
             return {pid:f'/game/{pid}' for pid in self.human_players}
@@ -101,18 +121,66 @@ class HouseManager:
             if isinstance(policy, StudentPolicy):
                 policy.queue_observation(self.game.observation(player, include_history=False))
 
-    def _step(self, action):
+    def _step(self, action, *, automatic=None):
+        if self._opening_active: raise ValueError('Wait for everyone to finish their opening peek.')
+        player=self.game.decision_player
         self.game.step(action)
+        self.replay.step(action, player, automatic=automatic)
+        if not self.keep_cards_visible and action.kind in ('peek', 'king_peek'):
+            slots=([action.args] if action.kind == 'peek' else
+                   [(player, action.args[0]), (action.args[1], action.args[2])])
+            for pid,p in self.human_players.items():
+                if p == player and pid not in self.covered_players:
+                    self._pending_peeks[pid]=self._peek(player, slots)
         self._queue_student_observations()
+
+    def _peek(self, player, slots):
+        # Never read hidden values here: the actor's authorized observation is the
+        # only source of faces. This one-shot payload is not retained in snapshots.
+        obs=self.game.observation(player, include_history=False)
+        return [{'owner':owner, 'position':pos, **card_json(obs.at(owner,pos))}
+                for owner,pos in slots if obs.at(owner,pos) is not None]
+
+    def set_card_visibility(self, enabled):
+        with self._lock:
+            if type(enabled) is not bool: raise ValueError('Choose on or off.')
+            changed=self.next_keep_cards_visible != enabled
+            self.next_keep_cards_visible=enabled
+            if changed: self.replay.record('next_game_settings', {'keep_cards_visible':enabled})
+            return changed
+
+    def acknowledge_opening(self, player_id, round_id):
+        with self._lock:
+            if round_id != self.round_id or player_id not in self.human_players:
+                raise ValueError('This opening peek belongs to another round.')
+            if not self._opening_active or player_id not in self._opening_waiting: return False
+            if player_id in self.covered_players: raise ValueError('Rejoin your seat before playing.')
+            self._opening_waiting.remove(player_id)
+            self.replay.record('opening_ready', {'seat':self.human_players[player_id], 'source':'human'})
+            self._finish_opening()
+            self._broadcast()
+            self._launch()
+            return True
+
+    def _finish_opening(self):
+        if not self._opening_active or self._opening_waiting: return
+        self._opening_active=False
+        # Bots are ready immediately. All human seats explicitly acknowledge
+        # their permitted opening cards before the first automatic draw.
+        if not self._automated_turn(): self._step(Action('draw'), automatic=True)
 
     def restart_same_players(self): return self.start_game()
 
     def reset(self):
         with self._lock:
+            self.replay.finish('abandoned')
             self.round_id=None
             self._reset_recovery()
             self._view_revisions={}
             self.game=None
+            self._pending_peeks={}
+            self._opening_active=False
+            self._opening_waiting=set()
             self.game_active=False
             self.human_players={}
             self.policies={}
@@ -129,7 +197,7 @@ class HouseManager:
         self.recovery_notice=None
 
     def _automated_turn(self):
-        if not self.game or self.game.phase == 'over': return False
+        if self._opening_active or not self.game or self.game.phase == 'over': return False
         human = next((pid for pid, p in self.human_players.items()
                       if p == self.game.decision_player), None)
         return human is None or human in self.covered_players
@@ -141,6 +209,11 @@ class HouseManager:
                 raise ValueError('That seat cannot be covered in this round.')
             if player_id in self.covered_players: raise ValueError('A temporary bot already covers that seat.')
             self.covered_players[player_id]=SafeQuickPolicy()
+            self.replay.record('cover', {'seat':self.human_players[player_id]})
+            if player_id in self._opening_waiting:
+                self._opening_waiting.remove(player_id)
+                self.replay.record('opening_ready', {'seat':self.human_players[player_id], 'source':'host_bot_cover'})
+                self._finish_opening()
             self._control_epoch+=1  # invalidate any already-computing choice
             self.recovery_notice='The host enabled temporary bot cover. Returning players reclaim their own seats.'
             self._broadcast()
@@ -153,6 +226,7 @@ class HouseManager:
                 raise ValueError('That bot interruption has already been handled.')
             if mode not in ('retry', 'quick_bots'): raise ValueError('Choose retry or quick bots.')
             if mode == 'quick_bots': self.quick_bots=True
+            self.replay.record('bot_recovery', {'mode':mode})
             self.recovery_notice=('The host enabled quick bots for the rest of this round.'
                                   if mode == 'quick_bots' else 'The host retried automated play.')
             self.bot_error=None
@@ -167,6 +241,8 @@ class HouseManager:
             self._connected.add(player_id)
             if player_id in self.covered_players:
                 del self.covered_players[player_id]
+                if self._opening_active: self._opening_waiting.add(player_id)
+                self.replay.record('reclaim', {'seat':self.human_players[player_id]})
                 self._control_epoch+=1
                 if self._failed_player == self.human_players[player_id]:
                     self.bot_error=None
@@ -193,7 +269,7 @@ class HouseManager:
         def hand(owner):
             result=[]
             for i,token in enumerate(obs.hands[owner]):
-                card=g.values[token] if g.phase=='over' else seen.get(token)
+                card=g.values[token] if g.phase=='over' else seen.get(token) if self.keep_cards_visible else None
                 entry={'position':i,'known':card is not None,'compromised':any(token in k for q,k in enumerate(obs.knowledge) if q!=owner)}
                 if card: entry.update(card_json(card))
                 result.append(entry)
@@ -202,10 +278,16 @@ class HouseManager:
                'opponents':[{'name':name,'index':q,'hand_size':len(obs.hands[q]),'cards':hand(q)} for q,name in enumerate(obs.names) if q!=p],
                'discard_top':card_json(seen[obs.discard[-1]]) if obs.discard else None,
                'deck_count':obs.deck_count,'current_player':obs.names[obs.decision_player] if obs.decision_player >= 0 else None,
-               'is_your_turn':obs.decision_player==p and obs.phase!='over',
+               'is_your_turn':(player_id in self._opening_waiting) if self._opening_active else obs.decision_player==p and obs.phase!='over',
                'cambio_called':obs.caller is not None,'cambio_caller':obs.names[obs.caller] if obs.caller is not None else None,
-               'log':list(obs.history),'round_id':self.round_id,'phase':obs.phase,
-               'legal':[{'kind':a.kind,'args':list(a.args)} for a in obs.legal],
+               'log':(list(obs.history) if self.keep_cards_visible or g.phase == 'over' else
+                      [f'Turn {turn} · {public}' for turn,public,_,_ in g.events
+                       if not public.endswith(' passed the snap opportunity.')]),
+               'keep_cards_visible':self.keep_cards_visible,
+               'round_id':self.round_id,'phase':'opening' if self._opening_active else obs.phase,
+               'opening_pending':self._opening_active and player_id in self._opening_waiting,
+               'opening_cards':self._peek(p,[(p,0),(p,1)]) if self._opening_active and player_id in self._opening_waiting else [],
+               'legal':[] if self._opening_active else [{'kind':a.kind,'args':list(a.args)} for a in obs.legal],
                'king_targets':list(obs.king_targets),
                'current_player_type':('temporary_bot' if any(self.human_players[pid] == obs.decision_player for pid in self.covered_players) else list(self.lobby_players.values())[obs.decision_player]['type']) if obs.decision_player >= 0 else None,
                'held':card_json(seen[obs.held]) if obs.held in seen else None}
@@ -222,20 +304,29 @@ class HouseManager:
 
     def send_state_to_player(self,player_id):
         if self.game and player_id in self.human_players:
-            self.socketio.emit('house_state',self.view(player_id),room=player_id)
+            state=self.view(player_id)
+            peek=self._pending_peeks.pop(player_id, None)
+            if peek and not self.keep_cards_visible and self.game.phase != 'over':
+                state=dict(state, peek=peek)
+            if self.replay.episode: state=dict(state, replay_recording=True)
+            self.replay.delivery(player_id,state)
+            self.socketio.emit('house_state',state,room=player_id)
 
     def _broadcast(self):
         for pid in self.human_players: self.send_state_to_player(pid)
+        if self.game and self.game.phase == 'over': self.replay.finish('completed')
 
     def submit_decision(self,player_id,data):
         with self._lock:
             if not self.game or player_id not in self.human_players: return
             if not isinstance(data,dict):
+                self.replay.record('rejected_action', {'seat':self.human_players[player_id], 'reason':'malformed'})
                 self.socketio.emit('error',{'message':'Invalid decision.'},room=player_id)
                 return
             p=self.human_players[player_id]
-            if (self.game.phase=='over' or player_id in self.covered_players or p!=self.game.decision_player or
+            if (self._opening_active or self.game.phase=='over' or player_id in self.covered_players or p!=self.game.decision_player or
                 data.get('round_id')!=self.round_id or data.get('revision')!=self.view(player_id)['revision']):
+                self.replay.record('rejected_action', {'seat':p, 'reason':'stale_or_not_controller'})
                 self.socketio.emit('error',{'message':'That action is out of date. Please choose again.'},room=player_id)
                 self.send_state_to_player(player_id)
                 return
@@ -244,6 +335,7 @@ class HouseManager:
                 if not isinstance(data.get('kind'),str) or not isinstance(args,list) or len(args)>4 or any(type(x) is not int for x in args): raise ValueError('Invalid target')
                 self._step(Action(data.get('kind'),tuple(args)))
             except (ValueError,TypeError):
+                self.replay.record('rejected_action', {'seat':p, 'reason':'illegal_or_malformed'})
                 self.socketio.emit('error',{'message':'That move is not legal in this phase.'},room=player_id)
                 self.send_state_to_player(player_id)
                 return
@@ -281,6 +373,7 @@ class HouseManager:
             with self._lock:
                 if (round_id==self.round_id and epoch==self._control_epoch and
                     self.game and revision==self.game.revision):
+                    self.replay.record('bot_error', {'seat':self.game.decision_player})
                     self.last_error=f'{type(exc).__name__}: {exc}'
                     self._failed_player=self.game.decision_player
                     # Never send exception text, bot observation, or private actor identity.

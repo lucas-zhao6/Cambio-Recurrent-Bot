@@ -8,8 +8,7 @@
  const info=document.createElement('details');info.className='lobby-help';info.innerHTML='<summary>Seats & reconnecting</summary><p>Your seat stays in this browser. Keep its cookies to return. After 30 seconds offline, the host can offer bot cover; returning players reclaim their seat. Hosting can be transferred if the host stays offline. Nothing changes automatically.</p>';
  document.querySelector('.lobby-container').append(info);
  document.querySelectorAll('.privacy-note:not(#lobby-recovery)').forEach(p=>p.hidden=true);
- const linkDetails=document.createElement('details');linkDetails.className='invite-link-details';linkDetails.innerHTML='<summary>Room link</summary>';
- $('invite-link').before(linkDetails);linkDetails.append($('invite-link'));
+ const linkDetails=document.querySelector('.invite-link-details');
  const labels={distilled_student:'OPD · default · ⭐⭐⭐⭐⭐',rollout_baseline:'Belief Rollout · ⭐⭐⭐⭐',tree:'Tree Search · ⭐⭐⭐',balanced:'Base (balanced) · ⭐⭐',aggressive:'Base (aggressive) · ⭐⭐',cautious:'Base (cautious) · ⭐⭐'};
  for(const type of Object.keys(labels)){const option=[...$('player-type').options].find(option=>option.value===type);if(option){option.textContent=labels[type];$('player-type').append(option);}}
  const note=()=>{$('student-note').hidden=true;$('student-note').textContent='';};
