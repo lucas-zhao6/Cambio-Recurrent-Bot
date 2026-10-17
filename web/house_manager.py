@@ -9,14 +9,16 @@ from custom_game.engine import Action, Game
 from custom_game.policies import HeuristicAgent
 from custom_game.rollout_baseline import RolloutAgent
 from custom_game.rollout import POMCPAgent
-from custom_game.legacy import LegacyAgent
 from web.student_policy import StudentPolicy, StudentUnavailable
 from web.replays import ReplayRecorder
 
 # Bound CPU work across rooms while keeping every socket handler responsive.
 BOT_SLOTS = threading.BoundedSemaphore(2)
 
-BOT_TYPES = ('rollout','rollout_baseline','tree','balanced','aggressive','cautious','disruptive','base','smart','bayesian','bayesian_v2')
+BOT_TYPES = ('rollout_baseline','tree','balanced','aggressive','cautious')
+RETIRED_BOT_TYPES = ('base','smart','bayesian','bayesian_v2','rollout','disruptive')
+RETIRED_BOT_MESSAGE = ('This legacy bot type is retired for the current rules. '
+                       'Choose a supported bot; no bot was substituted.')
 
 
 class SafeQuickPolicy:
@@ -66,6 +68,7 @@ class HouseManager:
         self.replay=ReplayRecorder(self)
 
     def add_lobby_player(self,player_id,name,ptype):
+        if ptype in RETIRED_BOT_TYPES: raise ValueError(RETIRED_BOT_MESSAGE)
         if ptype == 'distilled_student': raise ValueError('OPD is temporarily unavailable while it is updated for the current rules.')
         if ptype not in ('human',)+BOT_TYPES: raise ValueError('Unknown player type')
         if any(info['name']==name for info in self.lobby_players.values()): raise ValueError('Use a different player name')
@@ -80,6 +83,8 @@ class HouseManager:
     def start_game(self):
         with self._lock:
             if not 2<=len(self.lobby_players)<=6: raise ValueError('Need 2–6 players')
+            if any(p['type'] in RETIRED_BOT_TYPES for p in self.lobby_players.values()):
+                raise ValueError(RETIRED_BOT_MESSAGE)
             if any(p['type']=='distilled_student' for p in self.lobby_players.values()):
                 raise ValueError('OPD is temporarily unavailable. Remove its seat before dealing; no bot was substituted.')
             # Construct optional policies before replacing any completed round/lobby.
@@ -91,10 +96,9 @@ class HouseManager:
             for i,info in enumerate(participants.values()):
                 kind=info['type']
                 if kind=='human': continue
-                policies[i]=(StudentPolicy(i,len(self.lobby_players)) if kind=='distilled_student' else
-                             RolloutAgent() if kind in ('rollout','rollout_baseline') else
+                policies[i]=(RolloutAgent() if kind=='rollout_baseline' else
                              POMCPAgent() if kind=='tree' else
-                             LegacyAgent(kind) if kind in ('base','smart','bayesian','bayesian_v2') else HeuristicAgent(kind))
+                             HeuristicAgent(kind))
             game=Game(tuple(p['name'] for p in participants.values()))
             self.replay.finish('abandoned')
             self.lobby_players=participants

@@ -7,8 +7,6 @@ COPY web/deploy/requirements-railway.txt /app/web/deploy/requirements-railway.tx
 RUN python -m pip install --no-cache-dir -r web/deploy/requirements-railway.txt \
     && python -m pip install --no-cache-dir --no-deps torch==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu \
     && python -m pip check
-COPY game.py /app/
-COPY agents/*.py /app/agents/
 COPY custom_game/*.py /app/custom_game/
 COPY distillation/*.py /app/distillation/
 COPY web/*.py /app/web/

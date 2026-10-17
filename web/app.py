@@ -7,7 +7,7 @@ from flask import Flask, render_template, redirect, url_for, session, request
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from web.rooms import RoomRegistry
 from web.replays import ReplayStore
-from web.house_manager import BOT_TYPES
+from web.house_manager import BOT_TYPES, RETIRED_BOT_TYPES, RETIRED_BOT_MESSAGE
 
 app = Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get('CAMBIO_SECRET_KEY') or secrets.token_hex(32),
@@ -176,6 +176,8 @@ def add_bot(data):
         if room.manager.game_active: raise ValueError('Wait until the round ends.')
         if len(room.manager.lobby_players) >= 6: raise ValueError('This table is full (6 seats).')
         kind, name = data.get('type', web_bot_default()), data.get('name', '')
+        if kind in RETIRED_BOT_TYPES:
+            raise ValueError(RETIRED_BOT_MESSAGE)
         if kind == 'distilled_student':
             raise ValueError('OPD is temporarily unavailable while it is updated for the current rules.')
         if kind not in app.config.get('CAMBIO_ALLOWED_BOT_TYPES', BOT_TYPES):

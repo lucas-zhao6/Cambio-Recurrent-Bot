@@ -4,7 +4,6 @@ import random
 import pytest
 from custom_game.engine import Game,Action,full_deck
 from custom_game.policies import HeuristicAgent
-from custom_game.legacy import LegacyAgent
 from custom_game.rollout import POMCPAgent
 from custom_game.rollout_baseline import RolloutAgent
 from custom_game.belief import sample_world
@@ -12,13 +11,12 @@ from web.house_manager import BOT_TYPES,HouseManager
 from tests.visibility_support import arranged,Socket,table,errors,server
 from tests.test_snap_penalties import snapping,conserve
 
-KINDS=('rollout','rollout_baseline','tree','balanced','aggressive','cautious','disruptive','base','smart','bayesian','bayesian_v2')
+KINDS=('rollout_baseline','tree','balanced','aggressive','cautious')
 
 def policy(kind):
     # Use the actual production search budgets, without replacing any policy.
-    if kind in ('rollout','rollout_baseline'):return RolloutAgent(seed=17)
+    if kind=='rollout_baseline':return RolloutAgent(seed=17)
     if kind=='tree':return POMCPAgent(seed=17)
-    if kind in ('base','smart','bayesian','bayesian_v2'):return LegacyAgent(kind,seed=17)
     return HeuristicAgent(kind)
 
 @pytest.mark.parametrize('kind',KINDS)

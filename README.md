@@ -256,3 +256,51 @@ Five/six cards use three columns; above six, visible continuation and scrolling
 keep every slot reachable. Penalties reserve final slots before sequential flight.
 Replay rules/schema identify these public attempts as house-v1.5-public-snap-attempts
 and custom-game-action-v3-public-snap-attempts.
+
+
+## Native non-neural policies and search review
+
+Policies consume only the immutable current `Observation`. `DecisionModel`
+values every current slot from its token and the finite unseen-card multiset,
+including exclusion of a known held card. Public failed snaps therefore affect
+all players' estimates; private penalty faces do not. Hand totals, replacement,
+peek selection, cross-player/third-party swaps and checked king swaps support
+all actual hand sizes. The five visible non-neural bots remain the three Base
+styles, Belief Rollout and Tree Search. The separate historical backend-only
+`base`, `smart`, `bayesian`, `bayesian_v2`, the `rollout` alias and the non-menu
+`disruptive` seat type are explicitly retired: new seats and stale-seat dealing
+return a clear error, without
+substitution. This is an API compatibility change, not a rename or a claim to
+preserve those old architectures. No old Player object, four-card tracker or
+action translator is used by supported policies. Unused `agents/`, the old `game.py` engine and `custom_game/legacy.py` adapter
+are removed from this deployment snapshot and Docker inputs. Research copies
+and the temporarily disabled OPD source/checkpoint remain unchanged.
+`disruptive` remains an internal rollout style, not a selectable table bot. Playing strength has not been established by
+rule-conformance tests.
+
+The engine accepts any canonical own-slot snap subset. The shipped bot candidate
+set deliberately includes only remembered matches; the native score policy keeps
+negative-value kings. `snap_guess_gain` assesses immediate expected score change
+from an unknown attempt, including a miss penalty and available recycling. This
+assessment is not a complete game-value model: revealing a miss and an exhausted
+round also matter. Controlled guessing has not been strength-validated. Policy
+candidates must never be described as the entire legal snap action domain.
+
+Search uses the same engine transitions, observation-only continuations and
+finite-deck sampled worlds. A terminal tie contributes `1 / number_of_winners`.
+No truncated rollout receives a fabricated terminal result.
+
+The flat rollout implementation in this **unreleased candidate** has a 6,000
+transition budget and at most 1,000 transitions per trajectory. Its shuffled
+round-robin root allocation avoids a persistent low-position preference, with
+an explicit native prior first. Terminal sample means and trial counts remain
+separate from selection, which uses four prior pseudotrials. Diagnostics expose
+coverage and truncation. This changes the former exhaustive 36-world-per-action
+algorithm and requires release approval after latency/strength review. It must
+not be presented as strength-equivalent. Tree Search already has a 6,000
+transition budget; if root coverage is incomplete it chooses its native prior
+and reports `insufficient_root_coverage`. Large hands expose this limitation.
+
+The deployment is held until the search tradeoff is approved. No bot has been
+removed from the dropdown on the basis of search coverage in this candidate;
+OPD's explicit temporary removal is independent of that decision.

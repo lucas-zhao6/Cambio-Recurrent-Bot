@@ -1,6 +1,6 @@
 """Shallow POMCP-style root sampling with a shared action/observation tree.
 
-RolloutAgent remains the frozen flat baseline for backwards compatibility.
+Both search policies use the current engine and native observation policies.
 POMCPAgent receives only Observation, rebuilds its tree each real decision, and
 samples once per simulation. No policy or tree key receives a simulator state.
 """
@@ -12,8 +12,7 @@ import time
 
 from custom_game.belief import sample_world
 from custom_game.engine import Action, Observation
-from custom_game.policies import HeuristicAgent
-from custom_game.rollout_baseline import RolloutAgent, Estimate  # compatibility
+from custom_game.policies import HeuristicAgent, win_credit
 
 
 def information_key(obs: Observation):
@@ -57,15 +56,17 @@ class ActionStats:
     wins: int = 0
     ties: int = 0
     losses: int = 0
+    credit: float = 0.0
 
     @property
     def mean(self):
-        return (self.wins + .5 * self.ties) / self.visits if self.visits else 0.0
+        return self.credit / self.visits if self.visits else 0.0
 
     def update(self, reward):
         self.visits += 1
         self.wins += reward == 1.0
-        self.ties += reward == .5
+        self.credit += reward
+        self.ties += 0 < reward < 1
         self.losses += reward == 0.0
 
 
@@ -158,7 +159,9 @@ class POMCPAgent:
         if obs.phase == 'call' and obs.turn >= self.rollout_turn_limit:
             return Action('call')
         action = policy.choose(obs)
-        return action if action in obs.legal else obs.legal[0]
+        if action not in obs.legal:
+            raise ValueError("Native continuation policy returned an invalid action")
+        return action
 
     def _rollout(self, game, policies):
         while game.phase != 'over':
@@ -207,7 +210,7 @@ class POMCPAgent:
         self.next_turn_simulations += int(searched_next_turn)
         self.full_next_turn_simulations += int(finished_next_turn)
         winners = game.winners()
-        reward = 1.0 if winners == (root_player,) else .5 if root_player in winners else 0.0
+        reward = win_credit(winners, root_player)
         # Atomic backup: partial/truncated trajectories never get invented scores.
         for node, action, depth in path:
             self.depth_completed[depth] += 1
@@ -236,6 +239,10 @@ class POMCPAgent:
             'rollout_fallbacks': dict(self.rollout_fallbacks),
             'rollout_transitions': self.rollout_transitions,
             'root_fallback': self.last_fallback,
+            'root_candidate_count': len(self.last_estimates),
+            'root_candidates_evaluated': sum(e.visits > 0 for e in self.last_estimates),
+            'transition_budget': self.transition_budget,
+            'transitions': self.last_transitions,
             'root_actions': [dict(action=dict(kind=e.action.kind,args=list(e.action.args)),
                                   visits=e.visits,mean=e.mean,wins=e.wins,ties=e.ties,losses=e.losses)
                              for e in self.last_estimates],
@@ -258,8 +265,6 @@ class POMCPAgent:
         root_key = information_key(obs)
         root, _ = self.node_for(root_key, obs)
         preferred = HeuristicAgent().choose(obs)
-        if preferred not in obs.legal:
-            preferred = obs.legal[0]
         if len(obs.legal) > 1:
             simulation = 0
             while self.last_transitions < self.transition_budget:
@@ -279,7 +284,7 @@ class POMCPAgent:
             choice = obs.legal[0]
         elif any(s.visits == 0 for s in root.actions.values()):
             # A tiny budget cannot promise initial coverage of every action.
-            # Be explicit, and use the existing observation-only legal fallback.
+            # Be explicit, and use the native observation prior without inventing terminal evidence.
             self.last_fallback = 'insufficient_root_coverage'
             choice = preferred
         else:
@@ -288,4 +293,4 @@ class POMCPAgent:
             tied = [a for a, s in root.actions.items() if (s.visits, s.mean) == best]
             choice = preferred if preferred in tied else tied[0]
         self.last_seconds = time.perf_counter() - start
-        return choice if choice in obs.legal else preferred
+        return choice

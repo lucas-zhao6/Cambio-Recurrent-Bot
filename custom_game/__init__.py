@@ -1,1 +1,1 @@
-"""House rules and observation-only agents, separate from the legacy engine."""
+"""Current house rules and observation-only native policies."""
