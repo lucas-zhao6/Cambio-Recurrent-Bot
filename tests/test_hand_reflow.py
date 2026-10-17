@@ -17,7 +17,9 @@ def test_survivor_numbers_and_return_slots_match_actual_card_tokens(size,selecte
     survivors=[t for i,t in enumerate(original) if i not in removed]
     assert g.hands[0][:len(survivors)]==survivors
     state=m.view('you')
-    assert [c['position'] for c in state['own_hand']]==list(range(len(g.hands[0])))
+    survivor_positions=[i for i in range(size) if i not in removed]
+    assert [c['position'] for c in state['own_hand'][:len(survivors)]]==survivor_positions
+    assert state['hand_capacity']>=max(4,size)
     for pos,token in enumerate(survivors):
         assert state['own_hand'][pos]['card']==str(g.values[token])
     for attempt in g.last_snap['attempts']:

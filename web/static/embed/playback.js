@@ -170,7 +170,7 @@
     // Clone the already visible artwork, then follow its mapped destination.
     // All cards share one clock, including other hands displaced by grid growth.
     // Remeasure destinations and clipping on every frame (scroll/resize safe).
-    async function slideSlots(entries, signal, {duration = 1200, reduced = false} = {}) {
+    async function slideSlots(entries, signal, {duration = 1200, reduced = false, skipStationary = false} = {}) {
         const paint = progress => {
             // Read the complete layout before writing any ghost styles. This
             // avoids forcing one layout per card in large, scrolling hands.
@@ -195,6 +195,10 @@
         try {
             if (signal.aborted) return;
             paint(0); // No frame may paint the new layout before its old positions.
+            if (skipStationary && entries.every(entry=>{
+                const to=entry.target.getBoundingClientRect();
+                return ['left','top','width','height'].every(key=>Math.abs(entry.from[key]-to[key])<.1);
+            })) return;
             if (!reduced && entries.length) await new Promise(resolve => {
                 let frame, start;
                 const finish = () => { cancelAnimationFrame(frame); signal.removeEventListener('abort',finish); resolve(); };
@@ -245,7 +249,7 @@
                 const escaped = `${b.name} (position `;
                 if (!target.startsWith(escaped)) continue;
                 const j = Number.parseInt(target.slice(escaped.length), 10);
-                if (Number.isInteger(j)) return {kind:'swap', slots:[[a.index,Number(match[1])],[b.index,j]], caption:`${phrase('swap')} ${who(a.index)} card ${match[1]} ↔ ${who(b.index)} card ${j}`};
+                if (Number.isInteger(j)) return {kind:'swap', slots:[[a.index,Number(match[1])],[b.index,j]], caption:`${phrase('swap')} ${who(a.index)} card ↔ ${who(b.index)} card`};
             }
         }
         const snapActor = names.find(p => lines.some(s => s.startsWith(`${p.name} snapped `)));
@@ -255,7 +259,7 @@
         if (snaps.length || penaltyActor) {
             const slots = snaps.map(s => s.match(/ from position (\d+)\./)).filter(Boolean).map(m => [snapActor.index,Number(m[1])]);
             const player=snapActor||penaltyActor;
-            const caption=snaps.length?`${player.index === before.your_index ? 'You snap' : player.name + ' snaps'} card${slots.length === 1 ? '' : 's'} ${slots.map(s=>s[1]).join(', ')}`:`${player.index === before.your_index?'You miss':player.name+' misses'} the snap`;
+            const caption=snaps.length?`${player.index === before.your_index ? 'You snap' : player.name + ' snaps'} ${slots.length} card${slots.length === 1 ? '' : 's'}`:`${player.index === before.your_index?'You miss':player.name+' misses'} the snap`;
             return {kind:snaps.length?'snap':'penalty',slots,actor:player.index,penalties,
                 caption:caption+(penalties.length?` · +${penalties.length} face-down penalty card${penalties.length===1?'':'s'}`:'')};
         }
@@ -269,11 +273,11 @@
             }
         }
         if (peekSlots.length) return {kind:'peek',slots:peekSlots,actor:actor.index,
-            caption:`${phrase('peek')} at ${peekSlots.map(([owner,pos]) => `${who(owner)} card ${pos}`).join(' and ')}`};
+            caption:`${phrase('peek')} at ${peekSlots.map(([owner,pos]) => `${who(owner)} card`).join(' and ')}`};
         const replacement = lines.find(s => s.startsWith(`${name} replaced position `) || s.startsWith(`${name} put `));
         if (replacement) {
             const match = replacement.match(/(?:replaced position | in position )(\d+)/);
-            if (match) return {kind:'replace',slots:[[actor.index,Number(match[1])]],actor:actor.index,caption:`${phrase('replace')} card ${match[1]}`};
+            if (match) return {kind:'replace',slots:[[actor.index,Number(match[1])]],actor:actor.index,caption:`${phrase('replace')} a card`};
         }
         if (lines.some(s => s.startsWith(`${name} drew `))) return {kind:'draw',actor:actor.index,caption:`${phrase('draw')} a card`};
         if (lines.some(s => s.startsWith(`${name} discarded the drawn `))) return {kind:'discard',actor:actor.index,caption:`${phrase('discard')} the draw`};

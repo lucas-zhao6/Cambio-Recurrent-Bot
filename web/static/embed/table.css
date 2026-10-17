@@ -25,3 +25,7 @@
 .hand.wide-hand { display:grid; grid-template-columns:repeat(3,47px); width:auto; gap:7px; }
 .hand.scrolling-hand { max-height:170px; overflow-y:auto; border-bottom:2px dashed #a99058; }
 @media(max-width:560px){.hand.wide-hand{grid-template-columns:repeat(3,40px);gap:10px;}.hand.scrolling-hand{max-height:152px;}}
+
+/* Real games use persistent, empty grid cells without placeholder elements. */
+.hand.fixed-slots { display:grid;grid-template-columns:repeat(3,47px);grid-template-rows:repeat(2,67px);grid-auto-rows:67px;width:165px;height:170px;max-height:170px;gap:7px;overflow-y:auto;align-content:start;justify-content:start;border:0; }
+@media(max-width:560px){.hand.fixed-slots{grid-template-columns:repeat(3,40px);grid-template-rows:repeat(2,55px);grid-auto-rows:55px;width:150px;height:152px;max-height:152px;gap:10px;}}

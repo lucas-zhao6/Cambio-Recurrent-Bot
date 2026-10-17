@@ -49,7 +49,6 @@
     }
     if (data?.position !== undefined) {
       b.dataset.position=data.position;
-      const p=document.createElement('span'); p.className='position';p.textContent=data.position+1;b.append(p);
       b.setAttribute('aria-label',say(`Card ${data.position+1}: `,`第 ${data.position+1} 张：`)+b.getAttribute('aria-label'));
     }
     if (action) {b.classList.add('playable');b.onclick=action;}
@@ -68,6 +67,7 @@
   }
   function resetControls(){labels();$('actions').replaceChildren();$('guide-extra').replaceChildren();$('status').textContent='';$('error').textContent='';}
   function guide() {
+    for(const id of ['hand','opponent'])$(id).classList.remove('fixed-slots','wide-hand','scrolling-hand');
     updateCallNotice(null);
     resetControls();$('help').hidden=true;$('held-wrap').hidden=true;
     $('step').textContent=say(`Learn by playing · ${step+1} / 5`,`边玩边学 · ${step+1} / 5`);
@@ -204,9 +204,16 @@
       return card(c,interactive&&selectable(owner,c.position)?()=>choose(owner,c.position):null,mark);
     });
     $('hand').replaceChildren(...showHand(s.own_hand,own));$('opponent').replaceChildren(...showHand(s.opponents[0].cards,s.opponents[0].index));
-    for(const [id,count] of [['hand',s.own_hand.length],['opponent',s.opponents[0].cards.length]]){
-      $(id).classList.toggle('wide-hand',count>4);$(id).classList.toggle('scrolling-hand',count>6);
-      $(id).setAttribute('aria-label',`${count} cards${count>6?'. Scroll for more.':''}`);
+    for(const [id,count,capacity] of [['hand',s.own_hand.length,s.hand_capacity||4],['opponent',s.opponents[0].cards.length,s.opponents[0].hand_capacity||4]]){
+      $(id).classList.add('fixed-slots');
+      $(id).classList.toggle('wide-hand',capacity>4);$(id).classList.toggle('scrolling-hand',capacity>6);
+      $(id).tabIndex=capacity>6?0:-1;
+      for(const element of $(id).children){
+        const spot=Number(element.dataset.position);
+        const [row,column]=spot<4?[spot<2?2:1,spot%2+1]:spot<6?[spot===4?1:2,3]:[3+Math.floor((spot-6)/3),(spot-6)%3+1];
+        element.style.gridRow=String(row);element.style.gridColumn=String(column);
+      }
+      $(id).setAttribute('aria-label',`${count} cards${capacity>6?'. Scroll for more.':''}`);
     }
   }
   function render(){

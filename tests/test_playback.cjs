@@ -83,7 +83,7 @@ test('checked swap animates both selected cards without leaking private faces',(
         const move=describeMove(before,after);
         assert.equal(move.kind,'peek');
         assert.deepEqual(move.slots,[[0,2],[1,3]]);
-        assert.equal(move.caption,'You peek at your card 2 and Bot’s card 3');
+        assert.equal(move.caption,'You peek at your card and Bot’s card');
         assert.equal(JSON.stringify(move).includes('5C'),false);
     }
 });
@@ -130,7 +130,7 @@ test('private snap window does not name a passer, actual snap still identifies i
     assert.equal(describeMove(before,snapshot(2,{phase:'snap_window'})).kind,'silent');
     const move=describeMove(before,snapshot(2,{log:['Turn 1 · Bot snapped 2H from position 1.']}));
     assert.deepEqual(move.slots,[[1,1]]);
-    assert.equal(move.caption,'Bot snaps card 1');
+    assert.equal(move.caption,'Bot snaps 1 card');
 });
 
 test('initial peek holds inputs, hides faces, then drains fast updates',async()=>{
@@ -333,6 +333,10 @@ test('survivor slides start at old slots, interpolate, track changing targets, c
     assert.equal(hidden,false);assert.equal(removed,true);assert.equal(frames.size,0);
     hidden=true;removed=false;control=new AbortController();
     slide=ctx.module.exports.slideSlots([entry],control.signal);frame(0);control.abort();await slide;
+    assert.equal(hidden,false);assert.equal(removed,true);assert.equal(frames.size,0);
+    hidden=true;removed=false;
+    entry.from={...box};
+    await ctx.module.exports.slideSlots([entry],new AbortController().signal,{skipStationary:true});
     assert.equal(hidden,false);assert.equal(removed,true);assert.equal(frames.size,0);
     hidden=true;removed=false;
     await ctx.module.exports.slideSlots([entry],new AbortController().signal,{reduced:true});

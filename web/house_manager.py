@@ -11,6 +11,7 @@ from custom_game.rollout_baseline import RolloutAgent
 from custom_game.rollout import POMCPAgent
 from web.student_policy import StudentPolicy, StudentUnavailable
 from web.replays import ReplayRecorder
+from web.hand_slots import HandSlots
 
 # Bound CPU work across rooms while keeping every socket handler responsive.
 BOT_SLOTS = threading.BoundedSemaphore(2)
@@ -42,6 +43,7 @@ class HouseManager:
         self.lobby_players=OrderedDict()
         self.human_players={}
         self.game=None
+        self._hand_slots=None
         self.game_active=False
         self._connected=set()
         self._started=False
@@ -114,6 +116,7 @@ class HouseManager:
             self.human_players=humans
             self.policies=policies
             self.game=game
+            self._hand_slots=HandSlots(game)
             self._pending_peeks={}
             self._opening_waiting=set(humans)
             self._opening_active=bool(self._opening_waiting)
@@ -132,10 +135,19 @@ class HouseManager:
             if isinstance(policy, StudentPolicy):
                 policy.queue_observation(self.game.observation(player, include_history=False))
 
+    def _slots(self):
+        # A replacement Game is a new deal, including deterministic test fixtures.
+        if self._hand_slots is None or self._hand_slots.game is not self.game:
+            self._hand_slots=HandSlots(self.game)
+        return self._hand_slots
+
     def _step(self, action, *, automatic=None):
         if self._opening_active: raise ValueError('Wait for everyone to finish their opening peek.')
         player=self.game.decision_player
+        slots=self._slots()
+        event_start=len(self.game.events)
         self.game.step(action)
+        slots.advance(action,player,event_start)
         self._record_completed_round()
         self.replay.step(action, player, automatic=automatic)
         if not self.keep_cards_visible and action.kind in ('peek', 'king_peek'):
@@ -162,7 +174,7 @@ class HouseManager:
         # Never read hidden values here: the actor's authorized observation is the
         # only source of faces. This one-shot payload is not retained in snapshots.
         obs=self.game.observation(player, include_history=False)
-        return [{'owner':owner, 'position':pos, **card_json(obs.at(owner,pos))}
+        return [{'owner':owner, 'position':self._slots().position(owner,pos), **card_json(obs.at(owner,pos))}
                 for owner,pos in slots if obs.at(owner,pos) is not None]
 
     def set_card_visibility(self, enabled):
@@ -204,6 +216,7 @@ class HouseManager:
             self._reset_recovery()
             self._view_revisions={}
             self.game=None
+            self._hand_slots=None
             self._pending_peeks={}
             self._opening_active=False
             self._opening_waiting=set()
@@ -288,8 +301,13 @@ class HouseManager:
         threading.Thread(target=self._drive,args=(self.round_id,),daemon=True).start()
 
     def view(self,player_id):
+        with self._lock:
+            return self._view(player_id)
+
+    def _view(self,player_id):
         p=self.human_players[player_id]
         g=self.game
+        slots=self._slots()
         obs=g.observation(p)
         seen=obs.cards()
         wins=[self.lobby_players[pid].get('wins',0) for pid in self._round_players]
@@ -297,31 +315,29 @@ class HouseManager:
             result=[]
             for i,token in enumerate(obs.hands[owner]):
                 card=g.values[token] if g.phase=='over' else seen.get(token) if self.keep_cards_visible else None
-                entry={'position':i,'known':card is not None,'compromised':any(token in k for q,k in enumerate(obs.knowledge) if q!=owner)}
+                entry={'position':slots.position(owner,i),'known':card is not None,'compromised':any(token in k for q,k in enumerate(obs.knowledge) if q!=owner)}
                 if card: entry.update(card_json(card))
                 result.append(entry)
             return result
         # Human snap controls expose ownership only, never rank or memory.
-        legal=[{'kind':a.kind,'args':list(a.args)} for a in obs.legal]
+        legal=[{'kind':a.kind,'args':slots.action_args(a.kind,a.args,p)} for a in obs.legal]
         if obs.phase=='snap':
-            legal=[{'kind':'snap','args':[]}] + [{'kind':'snap','args':[i]} for i in obs.snap_targets]
-        state={'your_wins':wins[p],'your_name':obs.names[p],'your_index':p,'own_hand':hand(p),
-               'opponents':[{'name':name,'wins':wins[q],'index':q,'hand_size':len(obs.hands[q]),'cards':hand(q)} for q,name in enumerate(obs.names) if q!=p],
+            legal=[{'kind':'snap','args':[]}] + [{'kind':'snap','args':[slots.position(p,i)]} for i in obs.snap_targets]
+        state={'your_wins':wins[p],'your_name':obs.names[p],'your_index':p,'own_hand':hand(p),'hand_capacity':slots.capacity[p],
+               'opponents':[{'name':name,'wins':wins[q],'index':q,'hand_size':len(obs.hands[q]),'hand_capacity':slots.capacity[q],'cards':hand(q)} for q,name in enumerate(obs.names) if q!=p],
                'discard_top':card_json(seen[obs.discard[-1]]) if obs.discard else None,
                'deck_count':obs.deck_count,'current_player':obs.names[obs.decision_player] if obs.decision_player >= 0 else None,
                'is_your_turn':(player_id in self._opening_waiting) if self._opening_active else obs.decision_player==p and obs.phase!='over',
                'cambio_called':obs.caller is not None,'cambio_caller':obs.names[obs.caller] if obs.caller is not None else None,
-               'log':(list(obs.history) if self.keep_cards_visible or g.phase == 'over' else
-                      [f'Turn {turn} · {public}' for turn,public,_,_ in g.events
-                       if not public.endswith(' passed the snap opportunity.')]),
+               'log':slots.history(p,self.keep_cards_visible or g.phase=='over'),
                'keep_cards_visible':self.keep_cards_visible,
                'round_id':self.round_id,'phase':'opening' if self._opening_active else obs.phase,
                'opening_pending':self._opening_active and player_id in self._opening_waiting,
                'opening_cards':self._peek(p,[(p,0),(p,1)]) if self._opening_active and player_id in self._opening_waiting else [],
                'legal':[] if self._opening_active else legal,
-               'snap_targets':list(obs.snap_targets) if not self._opening_active else [],
-               'snap_event':deepcopy(g.last_snap),
-               'king_targets':list(obs.king_targets),
+               'snap_targets':[slots.position(p,i) for i in obs.snap_targets] if not self._opening_active else [],
+               'snap_event':deepcopy(slots.snap),
+               'king_targets':slots.action_args('king_peek',obs.king_targets,g.actor),
                'current_player_type':('temporary_bot' if any(self.human_players[pid] == obs.decision_player for pid in self.covered_players) else list(self.lobby_players.values())[obs.decision_player]['type']) if obs.decision_player >= 0 else None,
                'held':card_json(seen[obs.held]) if obs.held in seen else None}
         if g.phase=='over':
@@ -367,6 +383,7 @@ class HouseManager:
                 args=data.get('args',[])
                 limit=len(self.game.hands[p]) if data.get('kind')=='snap' else 4
                 if not isinstance(data.get('kind'),str) or not isinstance(args,list) or len(args)>limit or any(type(x) is not int for x in args): raise ValueError('Invalid target')
+                args=self._slots().action_args(data['kind'],args,p,incoming=True)
                 self._step(Action(data.get('kind'),tuple(args)))
             except (ValueError,TypeError):
                 self.replay.record('rejected_action', {'seat':p, 'reason':'illegal_or_malformed'})

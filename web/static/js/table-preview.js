@@ -129,13 +129,14 @@
         connection.textContent=socket.connected?'Live':'Offline';connection.classList.toggle('offline',!socket.connected);
         if(state){
             document.body.dataset.playPhase=state.phase;
-            const ownCount=$('your-hand').children.length;
+            const ownCount=Number($('your-hand').dataset.capacity)||4;
             hand.classList.toggle('extended-hand',ownCount>6);
             hand.classList.toggle('overflow-hand',ownCount>6);
             zone.classList.toggle('wide-player-zone',ownCount>4);
             rail.querySelectorAll('.opponent').forEach(element=>{
-                const count=element.querySelector('.opp-hand-grid').children.length;
+                const count=Number(element.querySelector('.opp-hand-grid').dataset.capacity)||4;
                 element.classList.toggle('extended-hand',count>6);
+                element.classList.toggle('overflow-hand',count>6);
                 element.classList.toggle('wide-opponent',count>4);
             });
         }
@@ -152,10 +153,10 @@
     const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
     function setLayout(open){
         if(layoutOpen===open)return;
-        const first=layoutOpen===null,epoch=++layoutEpoch;layoutOpen=open;
+        const epoch=++layoutEpoch;layoutOpen=open;
         hand.getBoundingClientRect(); // Capture the current interpolated position on interruption.
         zone.classList.toggle('is-idle',!open);
-        const duration=first||reduced()?0:260;
+        const duration=0; // Fixed hands keep the same anchor while controls change.
         zone.inert=!!duration;zone.classList.toggle('is-settling',!!duration);
         hand.getBoundingClientRect();
         const animations=hand.getAnimations();
@@ -231,7 +232,7 @@
         const opponentScroll=new Map([...rail.querySelectorAll('.opponent')].map(e=>[e.dataset.owner,e.querySelector('.opp-hand-grid').scrollTop]));
         oldRender(state);rail.scrollLeft=scroll;
         for(const grid of [$('your-hand'),...rail.querySelectorAll('.opp-hand-grid')]) {
-            if(grid.children.length>4){
+            if(!grid.classList.contains('fixed-slots')&&grid.children.length>4){
                 const order=[2,3,4,0,1,5];
                 [...grid.children].sort((a,b)=>{const n=x=>{const p=Number(x.dataset.position);return order.includes(p)?order.indexOf(p):p;};return n(a)-n(b);}).forEach(card=>grid.append(card));
             }

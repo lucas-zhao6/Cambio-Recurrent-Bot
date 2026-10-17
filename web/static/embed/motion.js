@@ -75,7 +75,9 @@ window.CambioEmbedMotion = {create({card,say,caption,call,prepareHand}) {
       }else if(move.kind==='snap_attempts'){
         await CambioPlayback.playSnapAttempts(move.attempts,{
           attempt:async attempt=>{
-            const el=slot(before,move.actor,attempt.position);el?.scrollIntoView({block:'nearest',inline:'nearest'});
+            const el=slot(before,move.actor,attempt.position);
+            await CambioPlayback.revealSlot(el,signal,{reduced:matchMedia('(prefers-reduced-motion:reduce)').matches});
+            if(signal.aborted)return;
             const from=rect(el)||fromHeld(move.actor),attemptDiscard=rect($('discard').firstElementChild);hide(el);
             if(snapTop)Object.assign(snapTop.style,{left:attemptDiscard.left+'px',top:attemptDiscard.top+'px'});
             await fly(observed(before,move.actor,attempt.position),from,attemptDiscard,signal,0,550);
@@ -99,7 +101,8 @@ window.CambioEmbedMotion = {create({card,say,caption,call,prepareHand}) {
           },
           penalty:async attempt=>{
             const target=slot(after,move.actor,attempt.penalty_position);
-            target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+            await CambioPlayback.revealSlot(target,signal,{reduced:matchMedia('(prefers-reduced-motion:reduce)').matches});
+            if(signal.aborted)return;
             caption(say('One unseen penalty card','一张未看的罚牌'));
             await CambioPlayback.landPenalty({source:$('deck').firstElementChild,target,
               createGhost:r=>ghost(null,r),reduced:matchMedia('(prefers-reduced-motion:reduce)').matches},signal);

@@ -233,7 +233,7 @@ function mountTableLayout() {
             <li><strong>Call Cambio at the end of your turn.</strong> Each opponent gets one final turn. An empty hand automatically calls Cambio when your next turn starts.</li>
             <li><strong>Lowest total wins.</strong> A = 1; 2–10 = face value; J, Q and black K = 10; red K = −1; Joker = 0. Tied lowest totals draw. No calling bonus or penalty.</li>
         </ol>
-        <p class="rules-note">Positions: 2 · 3 above, 0 · 1 below. Higher positions shift down after a snap.</p>`;
+        <p class="rules-note">Positions: 2 · 3 above, 0 · 1 below. Snaps leave empty spots. Penalties fill the lowest empty spot first.</p>`;
     for (const element of [prompt, document.querySelector('.log-section')]) sidebar.appendChild(element);
     const tableColumn = document.createElement('div');
     tableColumn.className = 'table-column';
@@ -247,6 +247,10 @@ function markSelected(owner, position) {
     const selector = owner === currentState.your_index ? '#your-hand .card' : `.opp-hand-grid .card[data-opp-index="${owner}"]`;
     const card = document.querySelector(`${selector}[data-position="${position}"]`);
     if (card) card.classList.add('card-selected');
+}
+
+function spotName(position) {
+    return ['bottom left','bottom middle','top left','top middle','top right','bottom right'][position] || `row ${3+Math.floor((position-6)/3)}, ${['left','middle','right'][(position-6)%3]}`;
 }
 
 function labelCard(element, data, owner, position) {
@@ -360,7 +364,7 @@ function renderDecision(state) {
         const card = opponent.cards.find(c => c.position === pos);
         const ownCard = state.own_hand.find(c => c.position === own);
         const face = c => c.known ? buildPromptCard(c.rank,c.suit) : '<div class="card card-back prompt-card" aria-label="Face-down card"></div>';
-        text.innerHTML = `<div class="checked-swap-pair"><div>${face(ownCard)}<span>You · card ${own}</span></div><span aria-hidden="true">↔</span><div>${face(card)}<span>${escapeHtml(opponent.name)} · card ${pos}</span></div></div>`;
+        text.innerHTML = `<div class="checked-swap-pair"><div>${face(ownCard)}<span>You</span></div><span aria-hidden="true">↔</span><div>${face(card)}<span>${escapeHtml(opponent.name)}</span></div></div>`;
         markSelected(state.your_index, own);
         markSelected(q, pos);
         button('Swap',find('confirm_swap'));
@@ -462,7 +466,7 @@ function renderState(state) {
 
     const handLabel = document.getElementById('hand-label');
     handLabel.replaceChildren(CambioPlayers.label(state.your_name, state.your_wins));
-    if (state.own_hand.length > 6) {
+    if ((state.hand_capacity || state.own_hand.length) > 6) {
         const count = document.createElement('span');
         count.className = 'own-hand-count';
         count.textContent = `${state.own_hand.length} cards`;
@@ -470,7 +474,7 @@ function renderState(state) {
     }
 
     // Your hand (2x2 grid: positions 2,3 on top, 0,1 on bottom)
-    renderHand(presentedHand(state,state.your_index,state.own_hand));
+    renderHand(presentedHand(state,state.your_index,state.own_hand),state.hand_capacity);
 
     // Log
     renderLog(state.log || []);
@@ -504,26 +508,42 @@ function renderOpponents(opponents) {
 
         ordered.forEach(i => {
             const cardData = opp.cards && opp.cards[i];
+            const position=cardData?.position ?? i;
             const card = document.createElement('button');
-            labelCard(card, cardData, opp.name, i);
+            labelCard(card, cardData, opp.name, position);
             card.dataset.oppIndex = opp.index;
-            card.dataset.position = i;
+            card.dataset.position = position;
             if (cardData && cardData.known) {
                 card.className = 'card card-face card-sm ' + getSuitClass(cardData.suit);
-                card.innerHTML = buildCardInner(cardData.rank, cardData.suit) +
-                    `<span class="card-pos-label">${i}</span>`;
+                card.innerHTML = buildCardInner(cardData.rank, cardData.suit);
             } else {
                 card.className = 'card card-back card-sm';
-                card.innerHTML = `<span class="card-pos-label">${i}</span>`;
+                card.innerHTML = '';
             }
             hand.appendChild(card);
         });
+        fixedHandLayout(hand,opp.hand_capacity ?? Math.max(4,...opp.cards.map(c=>c.position+1)));
         div.appendChild(hand);
         area.appendChild(div);
     });
 }
 
-function renderHand(hand) {
+// Grid cells, not placeholder cards: a vacated spot is bare tabletop.
+function fixedHandLayout(grid, capacity) {
+    capacity=Math.max(4,capacity||4);
+    grid.dataset.capacity=capacity;
+    grid.tabIndex=capacity>6?0:-1;
+    if(capacity>6 && !grid.getAttribute('aria-label').includes('Scroll for more')) grid.setAttribute('aria-label',grid.getAttribute('aria-label')+'. Scroll for more.');
+    grid.classList.add('fixed-slots');
+    grid.classList.toggle('scrolling-hand',capacity>6);
+    for (const card of grid.children) {
+        const slot=Number(card.dataset.position);
+        const [row,column]=slot<4?[slot<2?2:1,slot%2+1]:slot<6?[slot===4?1:2,3]:[3+Math.floor((slot-6)/3),(slot-6)%3+1];
+        card.style.gridRow=String(row);card.style.gridColumn=String(column);
+    }
+}
+
+function renderHand(hand, capacity) {
     const container = document.getElementById('your-hand');
     container.innerHTML = '';
 
@@ -543,16 +563,14 @@ function renderHand(hand) {
         const eyeHtml = c.compromised ? '<span class="card-eye" role="img" aria-label="An opponent has seen this card" title="An opponent has seen this card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span>' : '';
         if (c.known) {
             card.className = 'card card-face ' + getSuitClass(c.suit);
-            card.innerHTML = buildCardInner(c.rank, c.suit) +
-                eyeHtml +
-                `<span class="card-pos-label">${c.position}</span>`;
+            card.innerHTML = buildCardInner(c.rank, c.suit) + eyeHtml;
         } else {
             card.className = 'card card-back';
-            card.innerHTML = eyeHtml +
-                `<span class="card-pos-label">${c.position}</span>`;
+            card.innerHTML = eyeHtml;
         }
         container.appendChild(card);
     });
+    fixedHandLayout(container,capacity ?? Math.max(4,...hand.map(c=>c.position+1)));
 }
 
 function buildCardInner(rank, suit) {
@@ -573,6 +591,7 @@ function renderLog(log) {
     const previousScroll = logEl.scrollTop;
     logEl.innerHTML = '';
     [...log].reverse().forEach(entry => {
+        entry=entry.replace('bottom positions 0 and 1','bottom two cards').replace(/position (\d+)/g,(_,position)=>spotName(Number(position)));
         const div = document.createElement('div');
         div.className = 'log-entry';
         const match = entry.match(/^Turn (\d+) · (.*)$/);
@@ -749,7 +768,8 @@ async function rearrangeSnapHands(before, after, move, signal) {
     const entries=[];
     for (const owner of owners) {
         const cards=owner===before.your_index?before.own_hand:before.opponents.find(p=>p.index===owner).cards;
-        for (const {from,to} of CambioPlayback.survivorSlots(cards.length,owner===move.actor?removed:[])) {
+        for (const from of cards.map(c=>c.position).filter(pos=>owner!==move.actor || !removed.includes(pos))) {
+            const to=from;
             const source=slotElement(before,owner,from);
             if (!source) continue;
             const ghost=source.cloneNode(true);
@@ -763,7 +783,7 @@ async function rearrangeSnapHands(before, after, move, signal) {
     }
     // Reserve the complete final grid once. Pending penalties stay hidden while
     // every surviving card slides; successful-only snaps use this path too.
-    renderState({...before,own_hand:after.own_hand,opponents:after.opponents,discard_top:after.discard_top});
+    renderState({...before,own_hand:after.own_hand,hand_capacity:after.hand_capacity,opponents:after.opponents,discard_top:after.discard_top});
     document.getElementById('turn-indicator').textContent='Playing move…';
     for (const attempt of move.attempts) {
         if (attempt.penalty_position != null) slotElement(after,move.actor,attempt.penalty_position)?.classList.add('motion-source');
@@ -775,7 +795,7 @@ async function rearrangeSnapHands(before, after, move, signal) {
         entry.target.classList.add('motion-source','hand-slide-target');
         document.body.appendChild(entry.ghost);
     }
-    await CambioPlayback.slideSlots(entries,signal,{reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
+    await CambioPlayback.slideSlots(entries,signal,{reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,skipStationary:true});
 }
 
 async function animateMove(before, after, signal) {
@@ -839,7 +859,7 @@ async function animateMove(before, after, signal) {
                     if(snapTop)Object.assign(snapTop.style,{left:`${attemptDiscard.left}px`,top:`${attemptDiscard.top}px`});
                     hide(el);
                     const who = move.actor === before.your_index ? 'You' : before.opponents.find(p=>p.index===move.actor)?.name || 'Player';
-                    caption.textContent = `${who}: card ${attempt.position} against ${move.targetRank}`;
+                    caption.textContent = `${who}: checking against ${move.targetRank}`;
                     await flyCard(observedCard(before,move.actor,attempt.position),from,attemptDiscard,signal,0,550);
                     if (signal.aborted) return;
                     const face = motionCard(attempt.card,attemptDiscard);
@@ -862,7 +882,7 @@ async function animateMove(before, after, signal) {
                     }
                 },
                 rearrange: async () => {
-                    caption.textContent='Cards slide into their new positions';
+                    caption.textContent='Cards stay in their spots';
                     snapTop?.remove(); snapTop=null;
                     await rearrangeSnapHands(before,after,move,signal);
                     document.getElementById('turn-indicator').textContent='Playing move…';

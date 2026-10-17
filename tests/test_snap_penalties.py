@@ -176,6 +176,7 @@ def test_powers_target_appended_slots_and_keep_private_peeks_private(draw,action
     m._step(Action('draw'))
     for hand in g.hands:
         hand.extend(g.deck.pop() for _ in range(8))
+    m._hand_slots=None  # The fixture manually replaced the dealt layout.
     m._step(Action('discard'))
     assert action in g.observation(0).legal
     m._step(action)

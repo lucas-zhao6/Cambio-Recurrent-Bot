@@ -11,6 +11,7 @@ def exhaust(m, cards):
     g=m.game
     tokens={str(card): token for token, card in g.values.items()}
     g.hands=[[tokens[card]] for card in cards]
+    m._hand_slots=None  # Controlled fixture replaces the entire deal.
     g.deck=[];g.discard=[];g.held=None
     g.phase='draw';g.actor=0;g.decision_player=0
     m._step(Action('draw'))
