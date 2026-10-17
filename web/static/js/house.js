@@ -723,6 +723,61 @@ async function flyCard(data, from, to, signal, bend=0, duration=1200) {
     finally { ghost.remove(); }
 }
 
+// Visible clipping for an in-hand card, including overflow grids and the
+// mobile opponent rail. A moving back never escapes its scroll viewport.
+function handClip(element) {
+    let left=0, top=0, right=innerWidth, bottom=innerHeight;
+    for (let parent=element.parentElement; parent; parent=parent.parentElement) {
+        const style=getComputedStyle(parent), rect=parent.getBoundingClientRect();
+        if (/auto|scroll|hidden|clip/.test(style.overflowX)) {left=Math.max(left,rect.left);right=Math.min(right,rect.right);}
+        if (/auto|scroll|hidden|clip/.test(style.overflowY)) {top=Math.max(top,rect.top);bottom=Math.min(bottom,rect.bottom);}
+    }
+    return {left,top,width:Math.max(0,right-left),height:Math.max(0,bottom-top)};
+}
+
+async function revealHandSlot(element, signal) {
+    if (!element || signal.aborted) return;
+    const rect=element.getBoundingClientRect(), clip=handClip(element);
+    if (rect.left>=clip.left && rect.top>=clip.top && rect.right<=clip.left+clip.width && rect.bottom<=clip.top+clip.height) return;
+    await CambioPlayback.revealSlot(element,signal,{reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
+}
+
+async function rearrangeSnapHands(before, after, move, signal) {
+    if (signal.aborted) return;
+    const owners=[before.your_index,...before.opponents.map(p=>p.index)];
+    const removed=move.attempts.filter(a=>a.correct).map(a=>a.position);
+    const entries=[];
+    for (const owner of owners) {
+        const cards=owner===before.your_index?before.own_hand:before.opponents.find(p=>p.index===owner).cards;
+        for (const {from,to} of CambioPlayback.survivorSlots(cards.length,owner===move.actor?removed:[])) {
+            const source=slotElement(before,owner,from);
+            if (!source) continue;
+            const ghost=source.cloneNode(true);
+            ghost.removeAttribute('id');ghost.removeAttribute('aria-label');ghost.removeAttribute('aria-pressed');
+            ghost.setAttribute('aria-hidden','true');ghost.disabled=true;
+            ghost.classList.remove('motion-source','card-selected','card-clickable');
+            ghost.classList.add('motion-card','hand-slide');
+            ghost.dataset.slideFrom=`${owner}:${from}`;ghost.dataset.slideTo=`${owner}:${to}`;
+            entries.push({owner,to,ghost,from:source.getBoundingClientRect(),clipFrom:handClip(source)});
+        }
+    }
+    // Reserve the complete final grid once. Pending penalties stay hidden while
+    // every surviving card slides; successful-only snaps use this path too.
+    renderState({...before,own_hand:after.own_hand,opponents:after.opponents,discard_top:after.discard_top});
+    document.getElementById('turn-indicator').textContent='Playing move…';
+    for (const attempt of move.attempts) {
+        if (attempt.penalty_position != null) slotElement(after,move.actor,attempt.penalty_position)?.classList.add('motion-source');
+    }
+    for (const entry of entries) {
+        entry.target=slotElement(after,entry.owner,entry.to);
+        entry.clipTarget=()=>handClip(entry.target);
+        entry.clipGroup=entry.target.parentElement;
+        entry.target.classList.add('motion-source','hand-slide-target');
+        document.body.appendChild(entry.ghost);
+    }
+    await CambioPlayback.slideSlots(entries,signal,{reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
+}
+
 async function animateMove(before, after, signal) {
     const previousHeld = document.querySelector('#prompt-text .prompt-card')?.getBoundingClientRect();
     const origin = owner => owner === before.your_index && previousHeld ? previousHeld : heldRect(before,owner);
@@ -777,7 +832,8 @@ async function animateMove(before, after, signal) {
             await CambioPlayback.playSnapAttempts(move.attempts, {
                 attempt: async attempt => {
                     const el = slotElement(before,move.actor,attempt.position);
-                    el?.scrollIntoView({block:'nearest',inline:'nearest'});
+                    await revealHandSlot(el,signal);
+                    if (signal.aborted) return;
                     const from = el?.getBoundingClientRect() || origin(move.actor);
                     const attemptDiscard = document.getElementById('discard-pile').getBoundingClientRect();
                     if(snapTop)Object.assign(snapTop.style,{left:`${attemptDiscard.left}px`,top:`${attemptDiscard.top}px`});
@@ -805,19 +861,16 @@ async function animateMove(before, after, signal) {
                         el?.classList.remove('motion-source');
                     }
                 },
-                preparePenalties: () => {
-                    // Attempts used original slots. Now compact survivors and reserve
-                    // every final penalty slot before any incoming card is painted.
-                    renderState({...before, own_hand:after.own_hand, opponents:after.opponents, discard_top:after.discard_top});
+                rearrange: async () => {
+                    caption.textContent='Cards slide into their new positions';
                     snapTop?.remove(); snapTop=null;
-                    for (const attempt of move.attempts) {
-                        if (attempt.penalty_position != null) hide(slotElement(after,move.actor,attempt.penalty_position));
-                    }
+                    await rearrangeSnapHands(before,after,move,signal);
                     document.getElementById('turn-indicator').textContent='Playing move…';
                 },
                 penalty: async attempt => {
                     const target = slotElement(after,move.actor,attempt.penalty_position);
-                    target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+                    await revealHandSlot(target,signal);
+                    if (signal.aborted) return;
                     caption.textContent = 'One unseen penalty card';
                     await CambioPlayback.landPenalty({source:document.querySelector('.deck-card'), target,
                         createGhost:rect=>motionCard(null,rect),
@@ -831,9 +884,15 @@ async function animateMove(before, after, signal) {
                 hide(el);
                 await flyCard(observedCard(before,...slot),rect,discard,signal);
             }));
-            if(move.penalties?.length) {
-                const target=slotElement(before,move.actor,0)?.getBoundingClientRect();
-                await Promise.all(move.penalties.map(()=>flyCard(null,deck,target,signal)));
+            const attempts=[...move.slots.map(([,position])=>({position,correct:true})),
+                ...(move.penalties||[]).map(penalty_position=>({correct:false,penalty_position}))];
+            await rearrangeSnapHands(before,after,{...move,attempts},signal);
+            for (const position of move.penalties||[]) {
+                const target=slotElement(after,move.actor,position);
+                await revealHandSlot(target,signal);
+                await CambioPlayback.landPenalty({source:document.querySelector('.deck-card'),target,
+                    createGhost:rect=>motionCard(null,rect),
+                    reduced:matchMedia('(prefers-reduced-motion: reduce)').matches},signal);
             }
         } else if (move.kind === 'peek') {
             await Promise.all(move.slots.map(async slot => {

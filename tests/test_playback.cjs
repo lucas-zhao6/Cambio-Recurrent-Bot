@@ -284,3 +284,75 @@ test('penalty tracks resized/scrolled slot, reveals it only at landing and clean
         assert.equal(hidden,false);assert.equal(removed,true);
     }
 });
+
+test('survivor mapping preserves original identity through shrink, grow and mixed snaps',()=>{
+    const {survivorSlots}=require('../web/static/js/house-playback.js');
+    for(const length of [4,5,6,7,12,49])for(const removed of [[],[0],[2],[0,2],[1,3]]){
+        const tokens=Array.from({length},(_,i)=>`private-test-card-${i}`);
+        const survivors=tokens.filter((_,i)=>!removed.includes(i));
+        const slots=survivorSlots(length,removed);
+        assert.deepEqual(slots.map(s=>tokens[s.from]),survivors);
+        assert.deepEqual(slots.map(s=>s.to),survivors.map((_,i)=>i));
+        assert.doesNotMatch(JSON.stringify(slots),/private-test-card/);
+    }
+});
+
+test('successful-only and mixed snaps await hand slides before penalties or unlocking',async()=>{
+    const {playSnapAttempts}=require('../web/static/js/house-playback.js');
+    for(const penalty of [null,3]){
+        const order=[];let release;
+        const pending=playSnapAttempts([{position:0,correct:true,penalty_position:null},{position:1,correct:false,penalty_position:penalty}],{
+            attempt:async a=>order.push(`attempt ${a.position}`),
+            rearrange:()=>{order.push('slide');return new Promise(r=>release=r);},
+            penalty:async()=>order.push('penalty')
+        },new AbortController().signal).then(()=>order.push('done'));
+        await tick();assert.deepEqual(order,['attempt 0','attempt 1','slide']);
+        release();await pending;
+        assert.deepEqual(order,penalty===null?['attempt 0','attempt 1','slide','done']:['attempt 0','attempt 1','slide','penalty','done']);
+    }
+});
+
+test('survivor slides start at old slots, interpolate, track changing targets, clip and cancel safely',async()=>{
+    const fs=require('node:fs'),vm=require('node:vm');
+    let next=0;const frames=new Map();
+    const ctx={module:{exports:{}},requestAnimationFrame:f=>{frames.set(++next,f);return next;},cancelAnimationFrame:id=>frames.delete(id)};
+    vm.createContext(ctx);vm.runInContext(fs.readFileSync('web/static/js/house-playback.js','utf8'),ctx);
+    const frame=now=>{const entries=[...frames.values()];frames.clear();entries.forEach(f=>f(now));};
+    let box={left:200,top:200,width:60,height:80},hidden=true,removed=false;
+    const target={getBoundingClientRect:()=>box,classList:{remove:()=>hidden=false}};
+    const ghost={style:{},remove:()=>removed=true};
+    const entry={from:{left:0,top:0,width:60,height:80},target,ghost,clipFrom:{left:0,top:20,width:100,height:100},clipTarget:()=>({left:100,top:100,width:200,height:200})};
+    let control=new AbortController();
+    let slide=ctx.module.exports.slideSlots([entry],control.signal);
+    assert.equal(ghost.style.left,'0px');assert.equal(ghost.style.clipPath,'inset(20px 0px 0px 0px)');
+    frame(0);frame(400);
+    assert.ok(parseFloat(ghost.style.left)>0&&parseFloat(ghost.style.left)<200);
+    assert.equal(hidden,true);assert.equal(removed,false);
+    box={left:300,top:250,width:55,height:73};frame(800);frame(1200);await slide;
+    assert.equal(ghost.style.left,'300px');assert.equal(ghost.style.top,'250px');
+    assert.equal(hidden,false);assert.equal(removed,true);assert.equal(frames.size,0);
+    hidden=true;removed=false;control=new AbortController();
+    slide=ctx.module.exports.slideSlots([entry],control.signal);frame(0);control.abort();await slide;
+    assert.equal(hidden,false);assert.equal(removed,true);assert.equal(frames.size,0);
+    hidden=true;removed=false;
+    await ctx.module.exports.slideSlots([entry],new AbortController().signal,{reduced:true});
+    assert.equal(hidden,false);assert.equal(removed,true);assert.equal(frames.size,0);
+});
+
+test('overflow reveal scrolls smoothly, waits for settling, and respects cancellation/reduced motion',async()=>{
+    const fs=require('node:fs'),vm=require('node:vm');
+    let next=0;const frames=new Map(),calls=[];
+    const ctx={module:{exports:{}},requestAnimationFrame:f=>{frames.set(++next,f);return next;},cancelAnimationFrame:id=>frames.delete(id)};
+    vm.createContext(ctx);vm.runInContext(fs.readFileSync('web/static/js/house-playback.js','utf8'),ctx);
+    const frame=now=>{const pending=[...frames.values()];frames.clear();pending.forEach(f=>f(now));};
+    let top=400,done=false;const target={scrollIntoView:o=>calls.push(o.behavior),getBoundingClientRect:()=>({left:0,top})};
+    let control=new AbortController();
+    let reveal=ctx.module.exports.revealSlot(target,control.signal).then(()=>done=true);
+    frame(0);top=300;frame(100);top=200;frame(200);frame(300);assert.equal(done,false);
+    frame(350);await reveal;assert.equal(done,true);assert.deepEqual(calls,['smooth']);
+    assert.equal(frames.size,0);
+    control=new AbortController();reveal=ctx.module.exports.revealSlot(target,control.signal);frame(0);control.abort();await reveal;
+    assert.equal(frames.size,0);
+    await ctx.module.exports.revealSlot(target,new AbortController().signal,{reduced:true});
+    assert.equal(calls.at(-1),'instant');assert.equal(frames.size,0);
+});

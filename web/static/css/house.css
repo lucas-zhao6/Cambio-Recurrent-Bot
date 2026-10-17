@@ -226,3 +226,8 @@ button.btn-end-table { background:#f5e5df; color:#863f32; border:1px solid #bf81
 .opp-hand-grid.wide-hand { grid-template-columns:repeat(3,50px); }
 .hand-grid.scrolling-hand { max-height:242px; }
 .opp-hand-grid.scrolling-hand { max-height:170px; }
+
+/* In-hand slides retain their old position badge until landing. */
+.hand-slide { transition:none!important; animation:none!important; transform:none!important; visibility:visible; }
+
+.inline-table-preview .motion-source.hand-slide-target .card-pos-label { visibility:hidden; }

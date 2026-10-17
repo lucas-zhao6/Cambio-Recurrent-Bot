@@ -90,6 +90,8 @@
         // Match the atomic engine: finish attempts before drawing penalties,
         // because newly successful discards may be needed for recycling.
         if (signal.aborted) return;
+        await handlers.rearrange?.();
+        if (signal.aborted) return;
         if (attempts.some(a => a.penalty_position != null)) await handlers.preparePenalties?.();
         for (const attempt of attempts) {
             if (signal.aborted) return;
@@ -128,6 +130,92 @@
                 frame = requestAnimationFrame(step);
             });
         } finally { ghost.remove(); }
+    }
+
+    // Native smooth scrolling moves the whole overflow hand continuously. Wait
+    // until the target stops moving before measuring the next card flight.
+    async function revealSlot(target, signal, {reduced = false} = {}) {
+        if (!target || signal.aborted) return;
+        target.scrollIntoView({block:'nearest', inline:'nearest', behavior:reduced?'instant':'smooth'});
+        if (reduced) return;
+        await new Promise(resolve => {
+            let frame, start, stableSince, previous;
+            const finish = () => { cancelAnimationFrame(frame); signal.removeEventListener('abort',finish); resolve(); };
+            const step = now => {
+                if (signal.aborted) return finish();
+                start ??= now;
+                const rect=target.getBoundingClientRect();
+                if (!previous || Math.abs(rect.left-previous.left)>.1 || Math.abs(rect.top-previous.top)>.1) stableSince=now;
+                previous=rect;
+                if (now-stableSince>=120 || now-start>=1500) return finish();
+                frame=requestAnimationFrame(step);
+            };
+            signal.addEventListener('abort',finish,{once:true});
+            frame=requestAnimationFrame(step);
+        });
+    }
+
+    // Public slot continuity only. No engine token or hidden card identity is
+    // needed: successful removals compact survivors in their original order.
+    function survivorSlots(length, removed) {
+        const gone = new Set(removed);
+        return Array.from({length}, (_, from) => from).filter(from => !gone.has(from))
+            .map((from, to) => ({from, to}));
+    }
+
+    function interpolateBox(from, to, t) {
+        return Object.fromEntries(['left','top','width','height'].map(key => [key, from[key] + (to[key] - from[key]) * t]));
+    }
+
+    // Clone the already visible artwork, then follow its mapped destination.
+    // All cards share one clock, including other hands displaced by grid growth.
+    // Remeasure destinations and clipping on every frame (scroll/resize safe).
+    async function slideSlots(entries, signal, {duration = 1200, reduced = false} = {}) {
+        const paint = progress => {
+            // Read the complete layout before writing any ghost styles. This
+            // avoids forcing one layout per card in large, scrolling hands.
+            const clips=new Map();
+            const measured=entries.map(entry=>{
+                const key=entry.clipGroup||entry;
+                if (entry.clipTarget && !clips.has(key)) clips.set(key,entry.clipTarget());
+                return {entry,to:entry.target.getBoundingClientRect(),clipTo:clips.get(key)};
+            });
+            for (const {entry,to,clipTo} of measured) {
+                const box = interpolateBox(entry.from, to, progress);
+                for (const key of ['left','top','width','height']) entry.ghost.style[key] = `${box[key]}px`;
+                if (entry.clipFrom && clipTo) {
+                    const clip = interpolateBox(entry.clipFrom, clipTo, progress);
+                    const top = Math.max(0,clip.top-box.top), left = Math.max(0,clip.left-box.left);
+                    const bottom = Math.max(0,box.top+box.height-clip.top-clip.height);
+                    const right = Math.max(0,box.left+box.width-clip.left-clip.width);
+                    entry.ghost.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+                }
+            }
+        };
+        try {
+            if (signal.aborted) return;
+            paint(0); // No frame may paint the new layout before its old positions.
+            if (!reduced && entries.length) await new Promise(resolve => {
+                let frame, start;
+                const finish = () => { cancelAnimationFrame(frame); signal.removeEventListener('abort',finish); resolve(); };
+                const step = now => {
+                    if (signal.aborted) return finish();
+                    start ??= now;
+                    const t = Math.min(1,(now-start)/duration);
+                    paint(1-Math.pow(1-t,3));
+                    if (t === 1) return finish();
+                    frame = requestAnimationFrame(step);
+                };
+                signal.addEventListener('abort',finish,{once:true});
+                frame=requestAnimationFrame(step);
+            });
+        } finally {
+            for (const {target,ghost} of entries) {
+                // Labels change to final positions exactly when the card lands.
+                target.classList.remove('motion-source','hand-slide-target');
+                ghost.remove();
+            }
+        }
     }
 
     function describeMove(before, after) {
@@ -195,7 +283,7 @@
         if (['snap','snap_window'].includes(before.phase) && !snaps.length) return {kind:'silent'};
         return {kind:'pass',caption:`${phrase('end')} the move`};
     }
-    const api = {Playback, describeMove, visibleLog, pause, playSnapAttempts, landPenalty};
+    const api = {Playback, describeMove, visibleLog, pause, playSnapAttempts, landPenalty, survivorSlots, slideSlots, revealSlot};
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.CambioPlayback = api;
 })(typeof window !== 'undefined' ? window : globalThis);
