@@ -359,3 +359,20 @@
  flex:0 0 calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px);
  width:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px);
 }
+
+/* Headers share the first card's left edge, not the center of unused expansion
+   space. Two fixed lines keep labels and cards anchored through every snap. */
+.inline-table-preview .opponent-name,
+.inline-table-preview .your-label {
+ text-align:left; padding-left:3px; max-width:none; min-height:32px;
+ letter-spacing:0; text-transform:none;
+}
+.inline-table-preview .opponent-name .player-name-line,
+.inline-table-preview .your-label .player-name-line {
+ display:flex; width:100%; max-width:100%; height:16px; line-height:16px;
+}
+.inline-table-preview .opponent-name .opp-card-count,
+.inline-table-preview .your-label .own-hand-count {
+ display:block; margin:2px 0 0; height:14px; line-height:14px;
+ font-size:9px; color:#b6c9bb; font-weight:400;
+}

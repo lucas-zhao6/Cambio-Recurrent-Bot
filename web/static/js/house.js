@@ -466,12 +466,10 @@ function renderState(state) {
 
     const handLabel = document.getElementById('hand-label');
     handLabel.replaceChildren(CambioPlayers.label(state.your_name, state.your_wins));
-    if ((state.hand_capacity || state.own_hand.length) > 6) {
-        const count = document.createElement('span');
-        count.className = 'own-hand-count';
-        count.textContent = `${state.own_hand.length} cards`;
-        handLabel.append(count);
-    }
+    const count = document.createElement('span');
+    count.className = 'own-hand-count';
+    count.textContent = `${state.own_hand.length} cards`;
+    handLabel.append(count);
 
     // Your hand (2x2 grid: positions 2,3 on top, 0,1 on bottom)
     renderHand(presentedHand(state,state.your_index,state.own_hand),state.hand_capacity);
