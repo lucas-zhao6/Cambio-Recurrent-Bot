@@ -227,7 +227,7 @@
  .inline-table-preview .opponents-area { flex:0 0 auto; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; justify-content:safe center; padding:3px; gap:clamp(12px,2vw,24px); }
  .inline-table-preview .opponent { flex:0 0 100px; }
  .inline-table-preview .opponent-name { font-size:11px; margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
- .inline-table-preview .opp-card-count { display:inline; font-size:9px; margin-left:4px; }
+ .inline-table-preview .opp-card-count { display:block; font-size:9px; margin:2px 0 0; }
  .inline-table-preview .opp-hand-grid { grid-template-columns:repeat(2,44px); gap:6px; }
  .inline-table-preview .card-sm { width:44px; height:56px; }
  .inline-table-preview .table-center { padding:0; flex:0 0 auto; }
