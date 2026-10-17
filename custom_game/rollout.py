@@ -13,6 +13,7 @@ import time
 from custom_game.belief import sample_world
 from custom_game.engine import Action, Observation
 from custom_game.policies import HeuristicAgent, win_credit
+from custom_game.search import ActionStats, ProgressiveActions, deadline_after
 
 
 def information_key(obs: Observation):
@@ -51,30 +52,11 @@ def successor_key(parent, events, obs):
 
 
 @dataclass
-class ActionStats:
-    visits: int = 0
-    wins: int = 0
-    ties: int = 0
-    losses: int = 0
-    credit: float = 0.0
-
-    @property
-    def mean(self):
-        return self.credit / self.visits if self.visits else 0.0
-
-    def update(self, reward):
-        self.visits += 1
-        self.wins += reward == 1.0
-        self.credit += reward
-        self.ties += 0 < reward < 1
-        self.losses += reward == 0.0
-
-
-@dataclass
 class DecisionNode:
     observation: Observation
     actions: dict = field(default_factory=dict)
     visits: int = 0
+    selector: object = None
 
     @property
     def phase(self):
@@ -96,9 +78,9 @@ class SearchLimit(Exception):
 
 
 class POMCPAgent:
-    def __init__(self, transition_budget=6000, max_depth=3, exploration=math.sqrt(2),
+    def __init__(self, transition_budget=6000, max_depth=3, exploration=0.7,
                  seed=None, styles=('aggressive', 'cautious', 'disruptive'),
-                 max_simulation_steps=1000, rollout_turn_limit=60, horizon=None):
+                 max_simulation_steps=1000, rollout_turn_limit=60, horizon=None, time_budget=1.0):
         if any(type(v) is not int or v < 1 for v in
                (transition_budget, max_depth, max_simulation_steps, rollout_turn_limit)):
             raise ValueError('Budget, depth and simulation/turn limits must be positive integers')
@@ -108,6 +90,8 @@ class POMCPAgent:
             HeuristicAgent(style)  # validate before starting a search
         if horizon not in (None, 'next_full_turn'):
             raise ValueError('Unknown horizon')
+        deadline_after(time_budget)
+        self.time_budget = time_budget
         self.horizon = horizon
         self.transition_budget = transition_budget
         self.max_depth = max_depth
@@ -123,6 +107,7 @@ class POMCPAgent:
         self.last_completed_simulations = 0
         self.last_truncated_simulations = 0
         self.last_fallback = None
+        self.last_stop = None
 
     def node_for(self, key, obs):
         # This interface deliberately accepts ONLY observable information.
@@ -131,23 +116,17 @@ class POMCPAgent:
             if tuple(node.actions) != obs.legal:
                 raise ValueError('Information-node legal actions disagree')
             return node, False
-        node = DecisionNode(obs, {a: ActionStats() for a in obs.legal})
+        node = DecisionNode(obs, {a: ActionStats() for a in obs.legal}, selector=ProgressiveActions(obs,self.rng))
         self.tree[key] = node
         return node, True
 
     def select_action(self, node, obs):
         if tuple(node.actions) != obs.legal:
             raise ValueError('Cannot select using a different information set')
-        unvisited = [a for a, s in node.actions.items() if not s.visits]
-        if unvisited:
-            return self.rng.choice(unvisited)
-        scores = {a: s.mean + self.exploration * math.sqrt(math.log(node.visits) / s.visits)
-                  for a, s in node.actions.items()}
-        best = max(scores.values())
-        return self.rng.choice([a for a in obs.legal if scores[a] == best])
+        return node.selector.select(node.actions, self.exploration)
 
     def _step(self, game, action):
-        if self.last_transitions >= self.transition_budget or self._simulation_steps >= self.max_simulation_steps:
+        if self.last_transitions >= self.transition_budget or self._simulation_steps >= self.max_simulation_steps or time.perf_counter() >= self._deadline:
             raise SearchLimit()
         # Game.step validates legality too. Every engine transition is counted,
         # including forced draws, opponent moves, powers, snaps and final turns.
@@ -239,6 +218,8 @@ class POMCPAgent:
             'rollout_fallbacks': dict(self.rollout_fallbacks),
             'rollout_transitions': self.rollout_transitions,
             'root_fallback': self.last_fallback,
+            'time_budget': self.time_budget,
+            'stop': self.last_stop,
             'root_candidate_count': len(self.last_estimates),
             'root_candidates_evaluated': sum(e.visits > 0 for e in self.last_estimates),
             'transition_budget': self.transition_budget,
@@ -252,6 +233,7 @@ class POMCPAgent:
         if obs.player != obs.decision_player or not obs.legal:
             raise ValueError('Agent can only act on its own decision')
         start = time.perf_counter()
+        self._deadline = deadline_after(self.time_budget)
         self.tree = {}
         self.depth_attempts = Counter()
         self.depth_completed = Counter()
@@ -264,10 +246,9 @@ class POMCPAgent:
         self.last_fallback = None
         root_key = information_key(obs)
         root, _ = self.node_for(root_key, obs)
-        preferred = HeuristicAgent().choose(obs)
         if len(obs.legal) > 1:
             simulation = 0
-            while self.last_transitions < self.transition_budget:
+            while self.last_transitions < self.transition_budget and time.perf_counter() < self._deadline:
                 game = sample_world(obs, self.rng)
                 policies = [HeuristicAgent('balanced' if p == obs.player else
                             self.styles[(simulation + p) % len(self.styles)]) for p in range(len(obs.names))]
@@ -282,15 +263,9 @@ class POMCPAgent:
                                     for a, s in root.actions.items())
         if len(obs.legal) == 1:
             choice = obs.legal[0]
-        elif any(s.visits == 0 for s in root.actions.values()):
-            # A tiny budget cannot promise initial coverage of every action.
-            # Be explicit, and use the native observation prior without inventing terminal evidence.
-            self.last_fallback = 'insufficient_root_coverage'
-            choice = preferred
         else:
-            # Robust child: best supported first, mean return breaks visit ties.
-            best = max((s.visits, s.mean) for s in root.actions.values())
-            tied = [a for a, s in root.actions.items() if (s.visits, s.mean) == best]
-            choice = preferred if preferred in tied else tied[0]
+            choice,self.last_fallback = root.selector.recommendation(root.actions)
+        self.last_stop = ('forced_action' if len(obs.legal)==1 else
+                          'time_budget' if time.perf_counter()>=self._deadline else 'transition_budget')
         self.last_seconds = time.perf_counter() - start
         return choice

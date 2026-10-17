@@ -49,7 +49,11 @@ def test_private_hidden_world_changes_cannot_change_choice(kind):
     h.values.update(zip(unknown,faces))
     other=h.observation(0,False)
     assert obs==other and information_key(obs)==information_key(other)
-    assert policy(kind).choose(obs)==policy(kind).choose(other)
+    first,second=policy(kind),policy(kind)
+    # Fix the work budget for determinism; wall-clock variation is not information.
+    for agent in (first,second):
+        if hasattr(agent,'time_budget'):agent.time_budget=30
+    assert first.choose(obs)==second.choose(other)
     a=sample_world(obs,random.Random(19));b=sample_world(other,random.Random(19))
     assert a.values==b.values and a.deck==b.deck
 

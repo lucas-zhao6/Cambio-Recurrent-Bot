@@ -265,12 +265,11 @@ values every current slot from its token and the finite unseen-card multiset,
 including exclusion of a known held card. Public failed snaps therefore affect
 all players' estimates; private penalty faces do not. Hand totals, replacement,
 peek selection, cross-player/third-party swaps and checked king swaps support
-all actual hand sizes. The five visible non-neural bots remain the three Base
+all actual hand sizes. The five visible non-neural bots are the three Base
 styles, Belief Rollout and Tree Search. The separate historical backend-only
 `base`, `smart`, `bayesian`, `bayesian_v2`, the `rollout` alias and the non-menu
 `disruptive` seat type are explicitly retired: new seats and stale-seat dealing
-return a clear error, without
-substitution. This is an API compatibility change, not a rename or a claim to
+return a clear error, without substitution. This is an API compatibility change, not a rename or a claim to
 preserve those old architectures. No old Player object, four-card tracker or
 action translator is used by supported policies. Unused `agents/`, the old `game.py` engine and `custom_game/legacy.py` adapter
 are removed from this deployment snapshot and Docker inputs. Research copies
@@ -290,17 +289,52 @@ Search uses the same engine transitions, observation-only continuations and
 finite-deck sampled worlds. A terminal tie contributes `1 / number_of_winners`.
 No truncated rollout receives a fabricated terminal result.
 
-The flat rollout implementation in this **unreleased candidate** has a 6,000
-transition budget and at most 1,000 transitions per trajectory. Its shuffled
-round-robin root allocation avoids a persistent low-position preference, with
-an explicit native prior first. Terminal sample means and trial counts remain
-separate from selection, which uses four prior pseudotrials. Diagnostics expose
-coverage and truncation. This changes the former exhaustive 36-world-per-action
-algorithm and requires release approval after latency/strength review. It must
-not be presented as strength-equivalent. Tree Search already has a 6,000
-transition budget; if root coverage is incomplete it chooses its native prior
-and reports `insufficient_root_coverage`. Large hands expose this limitation.
+Both searches use progressive widening over the complete policy candidate list.
+Native observation scores guide admission order; every third admitted action is
+sampled uniformly from the remaining list. The active set grows with the square
+root of completed visits, so promising actions are revisited while every candidate
+remains reachable. Neither search uses heuristic scores as win probabilities or
+pseudotrials. Flat search samples a fresh hidden world for each trial; Tree Search
+samples a fresh world for each simulation and applies the same widening rule at
+its information-set nodes. Continuation policies receive only their observations.
 
-The deployment is held until the search tradeoff is approved. No bot has been
-removed from the dropdown on the basis of search coverage in this candidate;
-OPD's explicit temporary removal is independent of that decision.
+Final selection uses the most-supported completed action, with observed fractional
+win credit breaking visit ties. It does not require all root candidates to have
+been tried. An unvisited action cannot beat a visited one using a heuristic prior.
+Only a search with zero completed trajectories uses its native first choice, and
+reports `no_completed_simulation`. No unfinished trajectory is backed up.
+
+The default limits are 6,000 engine transitions, 1,000 transitions per trajectory,
+and one second per decision. Deadline checks occur before each transition and
+simulation; a single in-progress operation or operating-system scheduling can
+slightly overshoot. Diagnostics report completed visits, candidate coverage,
+truncation and stopping reason. Incomplete root coverage is expected on large
+hands and does not by itself discard the evidence obtained. This is a native
+bounded search design, not a claim of exhaustive exploration or solved play.
+
+Release requires rule/privacy regressions, paired strength and held-out decision
+comparisons, enlarged-hand adversarial checks, latency checks under the production
+CPU limit, and independent review. OPD remains temporarily unavailable.
+
+
+The reproducible local harness is `tools/evaluate_search.py`. Run its `games`,
+`decisions`, or `large` mode with `--output /tmp/cambio-search-evaluation`.
+It uses only the current engine, immutable observations and local simulations;
+it does not connect to production. `decisions` compares against the former
+exhaustive 36-world allocation, with corrected fractional tie credit, then scores
+selected moves on 128 separate common held-out worlds. It does not reuse the
+search worlds to assess the chosen action.
+
+The October 2026 review batch comprised 144 full games (48 paired starting
+situations), 36 ordinary decision positions and nine enlarged-hand positions.
+Mean win credit in the full games was 0.3125 for Base, 0.40625 for Belief Rollout
+and 0.45833 for Tree Search. Held-out ordinary decision credit was 0.3912, 0.4082
+and 0.4062 respectively, versus 0.4065 for exhaustive search. These finite,
+seeded tests support this implementation; they do not establish optimality,
+equivalence on all states, or strength against every human/opponent style.
+The belief model still samples uniformly among compatible hidden deals.
+
+A separate Linux check at a 0.5-CPU quota tested 48 ordinary/large search decisions:
+maximum measured latency 1.002 seconds, at least eight completed trials supporting
+each selected move, and zero no-evidence fallbacks. Measurements are not a
+worst-case service latency guarantee under arbitrary system contention.
