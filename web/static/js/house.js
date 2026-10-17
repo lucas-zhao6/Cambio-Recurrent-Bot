@@ -533,6 +533,7 @@ function fixedHandLayout(grid, capacity) {
     grid.tabIndex=capacity>6?0:-1;
     if(capacity>6 && !grid.getAttribute('aria-label').includes('Scroll for more')) grid.setAttribute('aria-label',grid.getAttribute('aria-label')+'. Scroll for more.');
     grid.classList.add('fixed-slots');
+    grid.classList.toggle('wide-hand',capacity>4);
     grid.classList.toggle('scrolling-hand',capacity>6);
     for (const card of grid.children) {
         const slot=Number(card.dataset.position);

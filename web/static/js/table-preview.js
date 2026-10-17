@@ -124,6 +124,46 @@
         if(focused===$('chat-input')&&wasOpen)requestAnimationFrame(()=>focused.focus({preventScroll:true}));
         updateViewport();sync();
     }
+    // Headers follow occupied columns only; the hand's reserved grid never moves.
+    const headerSpans=new Map();
+    let headerRound=null;
+    const seats=()=>[hand,...rail.querySelectorAll('.opponent')];
+    const seatKey=seat=>seat===hand?'self':seat.dataset.owner;
+    function headerBoxes(){
+        return new Map(seats().map(seat=>{
+            const label=seat.querySelector('.your-label,.opponent-name');
+            const box=label.getBoundingClientRect(),base=seat.getBoundingClientRect();
+            return [seatKey(seat),{left:box.left-base.left,width:box.width}];
+        }));
+    }
+    function alignHeaders(previous){
+        for(const seat of seats()){
+            const grid=seat.querySelector('.hand-grid,.opp-hand-grid');
+            if(!grid?.classList.contains('fixed-slots'))continue;
+            const label=seat.querySelector('.your-label,.opponent-name'),key=seatKey(seat);
+            const columns=[...grid.children].map(card=>Number(card.style.gridColumn)).filter(Number.isFinite);
+            // An empty hand keeps its last center; a fresh empty snapshot uses the opening footprint.
+            const span=columns.length?[Math.min(...columns),Math.max(...columns)]:(headerSpans.get(key)||[1,2]);
+            headerSpans.set(key,span);
+            const style=getComputedStyle(grid),cardWidth=parseFloat(style.gridTemplateColumns),gap=parseFloat(style.columnGap)||0;
+            const occupiedLeft=grid.getBoundingClientRect().left-seat.getBoundingClientRect().left+(parseFloat(style.paddingLeft)||0)+(span[0]-1)*(cardWidth+gap);
+            const occupiedWidth=(span[1]-span[0]+1)*cardWidth+(span[1]-span[0])*gap;
+            // Keep the name/wins readable even when only one column remains.
+            const width=Math.max(occupiedWidth,2*cardWidth+gap);
+            const left=occupiedLeft+(occupiedWidth-width)/2;
+            const target=`${left}:${width}`;
+            if(label.dataset.headerTarget===target)continue;
+            const old=previous?.get(key);
+            label.style.transition='none';
+            label.style.width=`${old?.width??width}px`;
+            label.style.transform=`translateX(${old?.left??left}px)`;
+            label.getBoundingClientRect();
+            label.style.transition='';
+            label.style.width=`${width}px`;
+            label.style.transform=`translateX(${left}px)`;
+            label.dataset.headerTarget=target;
+        }
+    }
     function sync(){
         const state=currentState;
         connection.textContent=socket.connected?'Live':'Offline';connection.classList.toggle('offline',!socket.connected);
@@ -140,6 +180,7 @@
                 element.classList.toggle('wide-opponent',count>4);
             });
         }
+        alignHeaders();
         zone.style.setProperty('--idle-shift',`${(zone.clientWidth-hand.offsetWidth)/2-hand.offsetLeft}px`);
         railHint.hidden=!mobile||rail.scrollWidth<=rail.clientWidth+2;
         rail.setAttribute('aria-label',mobile?'Opponents. Swipe horizontally between complete player areas.':'Opponents');
@@ -153,10 +194,10 @@
     const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
     function setLayout(open){
         if(layoutOpen===open)return;
-        const epoch=++layoutEpoch;layoutOpen=open;
+        const first=layoutOpen===null,epoch=++layoutEpoch;layoutOpen=open;
         hand.getBoundingClientRect(); // Capture the current interpolated position on interruption.
         zone.classList.toggle('is-idle',!open);
-        const duration=0; // Fixed hands keep the same anchor while controls change.
+        const duration=first||reduced()?0:260;
         zone.inert=!!duration;zone.classList.toggle('is-settling',!!duration);
         hand.getBoundingClientRect();
         const animations=hand.getAnimations();
@@ -228,6 +269,8 @@
     window.cambioPreview={get actionable(){return actionable;},get following(){return following;},get displayedOwners(){return [...displayedOwners];}};
     const oldRender=renderState;
     renderState=state=>{
+        const previousHeaders=state.round_id===headerRound?headerBoxes():null;
+        if(state.round_id!==headerRound){headerSpans.clear();headerRound=state.round_id;}
         const scroll=rail.scrollLeft, ownScroll=$('your-hand').scrollTop;
         const opponentScroll=new Map([...rail.querySelectorAll('.opponent')].map(e=>[e.dataset.owner,e.querySelector('.opp-hand-grid').scrollTop]));
         oldRender(state);rail.scrollLeft=scroll;
@@ -239,6 +282,7 @@
         }
         $('your-hand').scrollTop=ownScroll;
         rail.querySelectorAll('.opponent').forEach(e=>{e.querySelector('.opp-hand-grid').scrollTop=opponentScroll.get(e.dataset.owner)||0;});
+        alignHeaders(previousHeaders);
         sync();requestAnimationFrame(sync);
     };
     socket.on('connect',()=>{followEpoch++;displayedOwners=[];sync();});socket.on('disconnect',()=>{followEpoch++;setActionable(currentState,false);sync();});socket.on('recovery_state',()=>requestAnimationFrame(sync));

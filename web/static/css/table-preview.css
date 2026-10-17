@@ -327,52 +327,49 @@
 .inline-table-preview .participant-chip > .player-name-line { font-size:11px; color:var(--ink); }
 .inline-table-preview .participant-chip .player-name-text { max-width:160px; }
 
-/* Fixed spots reserve expansion space from the deal; gaps have no DOM card.
-   The original 2/3 above 0/1 geometry stays intact when 4/5 are filled. */
+/* Persistent cells live inside the original two-/three-column hand footprint.
+   Empty cells have no placeholder elements and cannot collapse the two rows. */
 .inline-table-preview .hand-grid.fixed-slots {
- grid-template-columns:repeat(3,var(--own-card-w));
  grid-template-rows:repeat(2,var(--own-card-h)); grid-auto-rows:var(--own-card-h);
- width:calc(3 * var(--own-card-w) + 2 * var(--own-gap) + 6px);
- height:calc(2 * var(--own-card-h) + var(--own-gap) + 32px);
- max-height:none; align-content:start; overflow-y:auto; overflow-x:hidden;
+ width:calc(2 * var(--own-card-w) + var(--own-gap) + 6px);
+ height:calc(2 * var(--own-card-h) + var(--own-gap) + 6px);
+ align-content:start;
 }
 .inline-table-preview .opp-hand-grid.fixed-slots {
- grid-template-columns:repeat(3,var(--opp-card-w));
  grid-template-rows:repeat(2,var(--opp-card-h)); grid-auto-rows:var(--opp-card-h);
- width:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px);
- height:calc(2 * var(--opp-card-h) + var(--opp-gap) + 28px);
- max-height:none; align-content:start; overflow-y:auto; overflow-x:hidden;
+ width:calc(2 * var(--opp-card-w) + var(--opp-gap) + 6px);
+ height:calc(2 * var(--opp-card-h) + var(--opp-gap) + 6px);
+ align-content:start;
 }
-.inline-table-preview .player-zone { grid-template-columns:calc(3 * var(--own-card-w) + 2 * var(--own-gap) + 6px) minmax(0,230px); }
-.inline-table-preview .opponent { flex-basis:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px); }
-/* Reserve the overflow hint's line even before it is needed. */
-.inline-table-preview .your-section::after,.inline-table-preview .opponent::after { content:''; display:block; height:19px; margin-top:4px; }
-.inline-table-preview .overflow-hand::after { content:'More cards ↕'; }
-
-/* Turn controls must not recenter a fixed hand between moves. */
-.inline-table-preview .player-zone .your-section { transform:none!important; transition:none!important; }
-
-/* Keep room for the card-count line before an overflow hand needs it. */
-.inline-table-preview .your-label { min-height:32px; }
-/* The mobile many-player rule must reserve the same third column per seat. */
-.inline-table-preview .opponents-area .opponent {
- flex:0 0 calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px);
- width:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px);
-}
-
-/* Headers share the first card's left edge, not the center of unused expansion
-   space. Two fixed lines keep labels and cards anchored through every snap. */
+.inline-table-preview .hand-grid.fixed-slots.wide-hand { width:calc(3 * var(--own-card-w) + 2 * var(--own-gap) + 6px); }
+.inline-table-preview .opp-hand-grid.fixed-slots.wide-hand { width:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px); }
+.inline-table-preview .extended-hand .hand-grid.fixed-slots { height:calc(2 * var(--own-card-h) + var(--own-gap) + 32px); }
+.inline-table-preview .extended-hand .opp-hand-grid.fixed-slots { height:calc(2 * var(--opp-card-h) + var(--opp-gap) + 28px); }
+/* Only headers track the occupied column span. Their fixed height prevents
+   name/count changes from moving cards. */
 .inline-table-preview .opponent-name,
 .inline-table-preview .your-label {
- text-align:left; padding-left:3px; max-width:none; min-height:32px;
+ text-align:center; padding:0; max-width:none;
+ transition:transform 360ms ease,width 360ms ease;
  letter-spacing:0; text-transform:none;
 }
 .inline-table-preview .opponent-name .player-name-line,
 .inline-table-preview .your-label .player-name-line {
- display:flex; width:100%; max-width:100%; height:16px; line-height:16px;
+ display:flex; justify-content:center; width:100%; max-width:100%; height:16px; line-height:16px;
 }
 .inline-table-preview .opponent-name .opp-card-count,
 .inline-table-preview .your-label .own-hand-count {
  display:block; margin:2px 0 0; height:14px; line-height:14px;
  font-size:9px; color:#b6c9bb; font-weight:400;
 }
+
+@media(prefers-reduced-motion:reduce){
+ .inline-table-preview .opponent-name,.inline-table-preview .your-label{transition:none;}
+}
+
+.inline-table-preview .your-label { height:15px; }
+.inline-table-preview .your-label .player-name-line,.inline-table-preview .your-label .own-hand-count { position:relative; top:-8px; }
+/* Overflow hands already had a count line in the live layout. */
+.inline-table-preview .extended-hand .your-label { height:30.5px; }
+.inline-table-preview .extended-hand .your-label .player-name-line,
+.inline-table-preview .extended-hand .your-label .own-hand-count { top:0; }
