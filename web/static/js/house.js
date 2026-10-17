@@ -4,7 +4,7 @@ let roomHost = false;
 let connectedPlayers = [];
 let coveredSeats = new Set();
 function renderPresence() {
-    document.getElementById('presence').textContent = connectedPlayers.map(p => `${p.name}${p.type !== 'human' ? ' · Bot' : coveredSeats.has(p.id) ? ' · Temporary bot' : p.connected ? ' · Online' : ' · Reconnecting'}`).join('  /  ');
+    document.getElementById('presence').textContent = connectedPlayers.map(p => `${p.name} · ${CambioPlayers.wins(p.wins)}${p.type !== 'human' ? ' · Bot' : coveredSeats.has(p.id) ? ' · Temporary bot' : p.connected ? ' · Online' : ' · Reconnecting'}`).join('  /  ');
 }
 let pendingSubmission = false;
 let lastReplayPresentation = null;
@@ -406,7 +406,10 @@ function renderResults(state) {
         const row = document.createElement('div');
         row.className = 'go-player' + (state.winners.includes(player.name) ? ' go-winner-row' : '');
         const label = document.createElement('div');
-        label.textContent = `${player.name}: ${player.score} points`;
+        label.append(CambioPlayers.label(player.name, player.wins));
+        const score = document.createElement('span');
+        score.textContent = ` · ${player.score} points`;
+        label.append(score);
         row.appendChild(label);
         const cards = document.createElement('div');
         cards.className = 'go-cards';
@@ -457,6 +460,15 @@ function renderState(state) {
     // Opponents
     renderOpponents(state.opponents.map(p => ({...p,cards:presentedHand(state,p.index,p.cards)})));
 
+    const handLabel = document.getElementById('hand-label');
+    handLabel.replaceChildren(CambioPlayers.label(state.your_name, state.your_wins));
+    if (state.own_hand.length > 6) {
+        const count = document.createElement('span');
+        count.className = 'own-hand-count';
+        count.textContent = `${state.own_hand.length} cards`;
+        handLabel.append(count);
+    }
+
     // Your hand (2x2 grid: positions 2,3 on top, 0,1 on bottom)
     renderHand(presentedHand(state,state.your_index,state.own_hand));
 
@@ -472,7 +484,7 @@ function renderOpponents(opponents) {
         const div = document.createElement('div');
         div.className = 'opponent';
         div.dataset.owner = opp.index;
-        div.innerHTML = `<div class="opponent-name">${escapeHtml(opp.name)} <span class="opp-card-count">(${opp.hand_size} cards)</span></div>`;
+        div.innerHTML = `<div class="opponent-name"><span class="player-name-line"><bdi class="player-name-text">${escapeHtml(opp.name)}</bdi><span class="player-wins"> · ${CambioPlayers.wins(opp.wins)}</span></span><span class="opp-card-count">(${opp.hand_size} cards)</span></div>`;
         const hand = document.createElement('div');
         hand.className = 'opp-hand-grid';
 

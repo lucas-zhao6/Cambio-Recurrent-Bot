@@ -16,6 +16,7 @@ test('hiding own and opponent cards removes face markup, accessible labels and d
   const ctx={document:{getElementById:id=>nodes[id],createElement:()=>new Element()},
     getSuitClass:()=>'',getSuitSymbol:s=>s};
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync('web/static/js/player-label.js','utf8'),ctx);
   vm.runInContext(source.slice(source.indexOf('function labelCard('),source.indexOf('function submitAction('))+
     source.slice(source.indexOf('function renderOpponents('),source.indexOf('function buildPromptCard(')),ctx);
   const face={position:0,known:true,rank:'PRIVATE_RANK',suit:'PRIVATE_SUIT'};
@@ -31,6 +32,7 @@ test('growing hands retain every position in stable grid order and accessible sc
   const nodes={'your-hand':new Element(),'opponents-area':new Element()};
   const ctx={document:{getElementById:id=>nodes[id],createElement:()=>new Element()},getSuitClass:()=>'',getSuitSymbol:s=>s};
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync('web/static/js/player-label.js','utf8'),ctx);
   vm.runInContext(source.slice(source.indexOf('function labelCard('),source.indexOf('function submitAction('))+
     source.slice(source.indexOf('function renderOpponents('),source.indexOf('function buildPromptCard(')),ctx);
   for(const count of [4,5,6,7,12,49]){

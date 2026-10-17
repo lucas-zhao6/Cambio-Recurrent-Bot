@@ -18,7 +18,7 @@
   document.querySelector('.lobby-heading h1').textContent='Your table.';
   document.querySelector('.lobby-heading p').textContent='Send the code. Save a seat. Deal when ready.';
   $('player-list').setAttribute('role','list');
-  [...$('player-list').children].forEach((row,i)=>{const p=data.players[i];row.setAttribute('role','listitem');row.querySelector('.player-name').textContent=p.name;row.querySelector('.player-name').title=p.name;
+  [...$('player-list').children].forEach((row,i)=>{const p=data.players[i];row.setAttribute('role','listitem');row.querySelector('.player-name').title=p.name;
    row.querySelector('.player-type').textContent=p.type==='human'?`${p.id===data.your_seat?'You · ':''}${p.host?'Host · ':''}${p.connected?'Online':'Reconnecting'}`:labels[p.type]||p.type;
   });
   // A full table has no add action. Removing a seat restores the same controls.

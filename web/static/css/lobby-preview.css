@@ -96,3 +96,5 @@
  .lobby-preview .player-name { font-size:11px; line-height:13px; white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
  .lobby-preview .player-type { font-size:9px; line-height:10px; margin-top:2px; }
 }
+
+.lobby-preview .player-name { display:block; white-space:nowrap; }

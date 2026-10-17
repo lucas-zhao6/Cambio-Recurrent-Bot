@@ -55,7 +55,7 @@
             const chip=document.createElement('span');chip.className='participant-chip';
             const status=coveredSeats.has(player.id)?'Covered':player.type!=='human'?'Bot':player.connected?'Online':'Reconnecting';
             chip.dataset.status=status.toLowerCase();
-            const name=document.createElement('bdi');name.textContent=player.name;
+            const name=CambioPlayers.label(player.name,player.wins);
             const badge=document.createElement('span');badge.textContent=` · ${status}`;chip.append(name,badge);return chip;
         }));
     };
@@ -130,7 +130,6 @@
         if(state){
             document.body.dataset.playPhase=state.phase;
             const ownCount=$('your-hand').children.length;
-            $('hand-label').textContent=ownCount>6?`Your hand · ${ownCount}`:'Your hand';
             hand.classList.toggle('extended-hand',ownCount>6);
             hand.classList.toggle('overflow-hand',ownCount>6);
             zone.classList.toggle('wide-player-zone',ownCount>4);

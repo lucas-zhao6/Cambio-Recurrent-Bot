@@ -154,7 +154,11 @@ def test_pending_toggle_never_changes_current_memory_visibility_or_bot_inputs():
 
 def test_private_snap_pass_does_not_change_opponents_snapshot_with_visibility_off():
     from tests.visibility_support import matching_world
-    m=manager();m.game=matching_world();m.set_card_visibility(False)
+    m=manager()
+    # The injected world has three participants; keep table identities aligned.
+    m.add_lobby_player('third','B','human');m._starter_queue=[];m.start_game()
+    m._opening_active=False;m._opening_waiting.clear()
+    m.game=matching_world();m.set_card_visibility(False)
     m.game.step(Action('discard'))
     m.game.step(Action('snap'))  # You also receive a blind snap opportunity.
     before=m.view('you')
@@ -164,7 +168,11 @@ def test_private_snap_pass_does_not_change_opponents_snapshot_with_visibility_of
 
 def test_legal_snaps_still_use_remembered_cards_with_visibility_off():
     from tests.visibility_support import matching_world
-    m=manager();m.game=matching_world();m.set_card_visibility(False)
+    m=manager()
+    # The injected world has three participants; keep table identities aligned.
+    m.add_lobby_player('third','B','human');m._starter_queue=[];m.start_game()
+    m._opening_active=False;m._opening_waiting.clear()
+    m.game=matching_world();m.set_card_visibility(False)
     m.game.step(Action('discard'))
     m.game.step(Action('snap'))
     state=m.view('other')

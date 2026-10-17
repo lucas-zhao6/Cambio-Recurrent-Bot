@@ -42,6 +42,10 @@ class Room:
 
     def __post_init__(self):
         self.manager.on_recovery_change = self.publish_recovery
+        self.manager.on_wins_changed = self.publish_wins
+
+    def publish_wins(self):
+        self.manager.socketio.emit_public('presence', {'players': self.public(None)['players']})
 
     def disconnect_remaining(self, seat):
         since = self.disconnected_since.get(seat)

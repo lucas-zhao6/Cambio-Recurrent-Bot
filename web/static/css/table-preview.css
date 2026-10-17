@@ -323,3 +323,6 @@
 @media(max-width:349px) {
  .mobile-table-preview .wide-player-zone .prompt-buttons .btn { flex-basis:100%; }
 }
+
+.inline-table-preview .participant-chip > .player-name-line { font-size:11px; color:var(--ink); }
+.inline-table-preview .participant-chip .player-name-text { max-width:160px; }

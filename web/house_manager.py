@@ -47,6 +47,9 @@ class HouseManager:
         self._started=False
         self._lock=threading.RLock()
         self.round_id=None
+        self._round_players=()
+        self._scored_round=None
+        self.on_wins_changed=lambda: None
         self.policies={}
         self.last_error=None
         self._view_revisions={}
@@ -72,7 +75,7 @@ class HouseManager:
         if ptype == 'distilled_student': raise ValueError('OPD is temporarily unavailable while it is updated for the current rules.')
         if ptype not in ('human',)+BOT_TYPES: raise ValueError('Unknown player type')
         if any(info['name']==name for info in self.lobby_players.values()): raise ValueError('Use a different player name')
-        self.lobby_players[player_id]={'id':player_id,'name':name,'type':ptype}
+        self.lobby_players[player_id]={'id':player_id,'name':name,'type':ptype,'wins':0}
 
     def remove_lobby_player(self,player_id):
         self.lobby_players.pop(player_id,None)
@@ -105,6 +108,7 @@ class HouseManager:
             self._starter_queue=order[1:]+order[:1]
             self.keep_cards_visible=self.next_keep_cards_visible
             self.round_id=uuid.uuid4().hex
+            self._round_players=tuple(participants)
             self._reset_recovery()
             self._view_revisions={}
             self.human_players=humans
@@ -132,6 +136,7 @@ class HouseManager:
         if self._opening_active: raise ValueError('Wait for everyone to finish their opening peek.')
         player=self.game.decision_player
         self.game.step(action)
+        self._record_completed_round()
         self.replay.step(action, player, automatic=automatic)
         if not self.keep_cards_visible and action.kind in ('peek', 'king_peek'):
             slots=([action.args] if action.kind == 'peek' else
@@ -140,6 +145,18 @@ class HouseManager:
                 if p == player and pid not in self.covered_players:
                     self._pending_peeks[pid]=self._peek(player, slots)
         self._queue_student_observations()
+
+    def _record_completed_round(self):
+        """Credit server-scored winners once, against this round's stable seat IDs."""
+        if not self.game or self.game.phase != 'over' or not self.round_id:
+            return False
+        if self._scored_round == self.round_id: return False
+        for index in self.game.winners():
+            player=self.lobby_players.get(self._round_players[index])
+            if player is not None: player['wins']=player.get('wins',0)+1
+        self._scored_round=self.round_id
+        self.on_wins_changed()
+        return True
 
     def _peek(self, player, slots):
         # Never read hidden values here: the actor's authorized observation is the
@@ -182,6 +199,8 @@ class HouseManager:
         with self._lock:
             self.replay.finish('abandoned')
             self.round_id=None
+            self._round_players=()
+            self._scored_round=None
             self._reset_recovery()
             self._view_revisions={}
             self.game=None
@@ -273,6 +292,7 @@ class HouseManager:
         g=self.game
         obs=g.observation(p)
         seen=obs.cards()
+        wins=[self.lobby_players[pid].get('wins',0) for pid in self._round_players]
         def hand(owner):
             result=[]
             for i,token in enumerate(obs.hands[owner]):
@@ -285,8 +305,8 @@ class HouseManager:
         legal=[{'kind':a.kind,'args':list(a.args)} for a in obs.legal]
         if obs.phase=='snap':
             legal=[{'kind':'snap','args':[]}] + [{'kind':'snap','args':[i]} for i in obs.snap_targets]
-        state={'your_name':obs.names[p],'your_index':p,'own_hand':hand(p),
-               'opponents':[{'name':name,'index':q,'hand_size':len(obs.hands[q]),'cards':hand(q)} for q,name in enumerate(obs.names) if q!=p],
+        state={'your_wins':wins[p],'your_name':obs.names[p],'your_index':p,'own_hand':hand(p),
+               'opponents':[{'name':name,'wins':wins[q],'index':q,'hand_size':len(obs.hands[q]),'cards':hand(q)} for q,name in enumerate(obs.names) if q!=p],
                'discard_top':card_json(seen[obs.discard[-1]]) if obs.discard else None,
                'deck_count':obs.deck_count,'current_player':obs.names[obs.decision_player] if obs.decision_player >= 0 else None,
                'is_your_turn':(player_id in self._opening_waiting) if self._opening_active else obs.decision_player==p and obs.phase!='over',
@@ -307,7 +327,7 @@ class HouseManager:
         if g.phase=='over':
             state['scores']=list(g.scores())
             state['winners']=[g.names[q] for q in g.winners()]
-            state['results']=[{'name':name,'cards':[card_json(g.values[t]) for t in g.hands[q]],'score':g.scores()[q]} for q,name in enumerate(g.names)]
+            state['results']=[{'name':name,'wins':wins[q],'cards':[card_json(g.values[t]) for t in g.hands[q]],'score':g.scores()[q]} for q,name in enumerate(g.names)]
         # Transport versions count viewer-visible changes, not private engine
         # transitions. Silent opponent passes cannot leak through revision gaps.
         previous = self._view_revisions.get(player_id)
