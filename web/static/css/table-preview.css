@@ -386,6 +386,22 @@
  .inline-table-preview:not(:has(.recovery-panel:not(.hidden))) .extended-hand .opp-hand-grid.fixed-slots {
   height:calc(2 * var(--opp-card-h) + var(--opp-gap) + clamp(20px,calc(100dvh - 699px),28px));
  }
+ /* Let the desktop layout allocate the remaining height after Cambio appears.
+    Keep natural content as the minimum so short windows scroll the page. */
+ .inline-table-preview:has(.cambio-banner:not(.hidden)):not(:has(.recovery-panel:not(.hidden))) .game-container {
+  height:100dvh; min-height:min-content; gap:4px;
+ }
+ .inline-table-preview:has(.cambio-banner:not(.hidden)):not(:has(.recovery-panel:not(.hidden))) .play-table {
+  min-height:0;
+ }
+ /* Extra-card hints and two-line move captions still need their own space.
+    Borrow it from the outer chrome, not card sizes or the hand's two rows. */
+ .inline-table-preview:has(.cambio-banner:not(.hidden)):has(.overflow-hand):not(:has(.recovery-panel:not(.hidden))) .game-container {
+  padding-top:8px; gap:2px;
+ }
+ .inline-table-preview:has(.cambio-banner:not(.hidden)):not(:has(.recovery-panel:not(.hidden))) .move-caption {
+  margin-top:12px;
+ }
 }
 
 /* A real flex row reserves room for event text, including wrapped messages.
