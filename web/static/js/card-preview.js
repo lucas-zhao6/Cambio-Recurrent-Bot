@@ -13,6 +13,7 @@
         return `<svg class="card-art" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><g font-family="Georgia,serif" font-weight="700" text-anchor="middle" dominant-baseline="central">${frame}${face?front:back}</g></svg>`;
     }
     buildCardInner=(rank,suit)=>art({rank,suit});
+    buildCardBack=()=>art(null);
     const originalRender=renderState;
     renderState=state=>{
         originalRender(state);

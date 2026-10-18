@@ -138,3 +138,58 @@ def test_transport_reconnect_and_empty_spot_rejection(server,monkeypatch):
     assert m.game.revision==revision
     assert not errors(returning.act(room,dict(kind='replace',args=[3])))
     assert [c['position'] for c in m.view(alice.seat)['own_hand']]==[1,3]
+
+
+def swap_manager():
+    m=manager(visibility=False)
+    m.game=snapping(arranged(own=('3C','4C','3D','6C'),other=('AH','3H','2H','4H'),draw='3S'))
+    m._step(Action('snap',(0,1,2,3)))  # Refilled slots: logical order [1,3,0,2].
+    m._step(Action('snap',(1,)))       # Opponent gap: visual slot 1 is empty.
+    m.game.actor=0;m.game.decision_player=0
+    return m
+
+
+def send_visual(m,kind,args=()):
+    state=m.view('you')
+    return m.submit_decision('you',dict(kind=kind,args=list(args),round_id=m.round_id,revision=state['revision']))
+
+
+@pytest.mark.parametrize('args',[(0,0,1,3),(0,0,0,1),(1,0,1,3)])
+def test_visual_blind_swap_moves_exact_cards_across_nonidentity_hands(args):
+    m=swap_manager();m.game.phase='blind_swap';g=m.game;slots=m._slots()
+    assert list(args) in [a['args'] for a in m.view('you')['legal'] if a['kind']=='swap']
+    a,i,b,j=args;ai=slots.slots[a].index(i);bj=slots.slots[b].index(j)
+    ca,cb=g.hands[a][ai],g.hands[b][bj];before=deepcopy(slots.slots)
+    assert send_visual(m,'swap',args)
+    assert (g.hands[a][ai],g.hands[b][bj])==(cb,ca)
+    assert slots.slots==before
+    from tests.test_card_visibility import assert_hidden
+    assert_hidden(m.view('you'));assert_hidden(m.view('other'))
+    assert not any(s.get('peek') for e,s,p in m.socketio.messages if e=='house_state')
+
+
+@pytest.mark.parametrize('choice',['keep','confirm_swap'])
+def test_gapped_king_candidates_peek_reconnect_and_confirmation_use_visual_slots(choice):
+    from tests.test_card_visibility import assert_hidden
+    m=swap_manager();g=m.game;g.phase='king_target';slots=m._slots()
+    initial=m.view('you');old=g.revision
+    for action in initial['legal']:
+        if action['kind']=='king_peek':
+            own,q,pos=action['args'];assert own in slots.slots[0] and pos in slots.slots[q]
+    assert not send_visual(m,'king_peek',(0,1,1))  # Empty opponent spot.
+    assert g.revision==old
+    own_token=g.hands[0][slots.slots[0].index(0)];other_token=g.hands[1][slots.slots[1].index(3)]
+    assert send_visual(m,'king_peek',(0,1,3))
+    state=[s for e,s,p in m.socketio.messages if e=='house_state' and p=='you'][-1]
+    assert state['king_targets']==[0,1,3]
+    assert [(c['owner'],c['position'],c['card']) for c in state['peek']]==[(0,0,str(g.values[own_token])),(1,3,str(g.values[other_token]))]
+    assert_hidden(state);assert_hidden(m.view('other'))
+    assert not any(s.get('peek') for e,s,p in m.socketio.messages if e=='house_state' and p=='other')
+    m.on_human_joined('you');reconnected=m.socketio.messages[-1][1]
+    assert reconnected['king_targets']==[0,1,3] and 'peek' not in reconnected
+    assert_hidden(reconnected)
+    assert not m.submit_decision('you',dict(kind='confirm_swap',args=[],round_id=m.round_id,revision=initial['revision']))
+    assert send_visual(m,choice)
+    expected=(other_token,own_token) if choice=='confirm_swap' else (own_token,other_token)
+    assert (g.hands[0][slots.slots[0].index(0)],g.hands[1][slots.slots[1].index(3)])==expected
+    assert not m.view('you')['king_targets'];assert_hidden(m.view('you'))

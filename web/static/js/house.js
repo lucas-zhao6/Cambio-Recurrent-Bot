@@ -242,8 +242,8 @@ function mountTableLayout() {
     document.querySelector('.game-container').insertBefore(layout, document.getElementById('game-over'));
 }
 
-function markSelected(owner, position) {
-    document.querySelectorAll('.card-selected').forEach(card => card.classList.remove('card-selected'));
+function markSelected(owner, position, append = false) {
+    if (!append) document.querySelectorAll('.card-selected').forEach(card => card.classList.remove('card-selected'));
     const selector = owner === currentState.your_index ? '#your-hand .card' : `.opp-hand-grid .card[data-opp-index="${owner}"]`;
     const card = document.querySelector(`${selector}[data-position="${position}"]`);
     if (card) card.classList.add('card-selected');
@@ -327,18 +327,29 @@ function renderDecision(state) {
     } else if (state.phase === 'blind_swap') {
         text.textContent = 'Choose the first card.';
         let first = null;
-        makeAllCardsClickable((owner,pos) => {
-            const q = ownerIndex(owner);
-            if (!first) {
-                first = [q,pos];
-                markSelected(q,pos);
-                text.textContent = 'Choose the second card.';
-                return;
-            }
-            if (first[0] === q && first[1] === pos) return;
-            const pair = [first,[q,pos]].sort((a,b) => a[0]-b[0] || a[1]-b[1]);
-            submitAction(find('swap',pair.flat()));
-        });
+        const swaps = legal.filter(a => a.kind === 'swap');
+        const contains = (a,q,pos) => (a.args[0] === q && a.args[1] === pos) || (a.args[2] === q && a.args[3] === pos);
+        const bindTargets = () => {
+            clearCardClickHandlers();
+            makeAllCardsClickable((owner,pos) => {
+                const q = ownerIndex(owner);
+                if (!first) {
+                    first = [q,pos];
+                    text.textContent = 'Choose the second card.';
+                    bindTargets();
+                    return;
+                }
+                if (first[0] === q && first[1] === pos) return;
+                const pair = [first,[q,pos]].sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+                submitAction(find('swap',pair.flat()));
+            }, (owner,pos) => {
+                const q = ownerIndex(owner);
+                return swaps.some(a => contains(a,q,pos) && (!first ||
+                    ((q !== first[0] || pos !== first[1]) && contains(a,...first))));
+            });
+            if (first) markSelected(...first);
+        };
+        bindTargets();
         addButton(buttons,'Choose again',() => {clearCardClickHandlers();renderDecision(state);},'btn-muted');
     } else if (state.phase === 'king_target') {
         text.textContent = 'Choose your swap card.';
@@ -354,7 +365,12 @@ function renderDecision(state) {
                 } else if (own !== null) {
                     submitAction(find('king_peek',[own,q,pos]));
                 }
-            }, owner => owner === 'self' || own !== null);
+            }, (owner,pos) => {
+                const q = ownerIndex(owner);
+                return legal.some(a => a.kind === 'king_peek' &&
+                    (q === state.your_index ? a.args[0] === pos : own !== null &&
+                        a.args[0] === own && a.args[1] === q && a.args[2] === pos));
+            });
             if (own !== null) markSelected(state.your_index, own);
         };
         bindTargets();
@@ -363,10 +379,10 @@ function renderDecision(state) {
         const opponent = state.opponents.find(o => o.index === q);
         const card = opponent.cards.find(c => c.position === pos);
         const ownCard = state.own_hand.find(c => c.position === own);
-        const face = c => c.known ? buildPromptCard(c.rank,c.suit) : '<div class="card card-back prompt-card" aria-label="Face-down card"></div>';
+        const face = c => c?.known ? buildPromptCard(c.rank,c.suit) : buildPromptCard(null,null);
         text.innerHTML = `<div class="checked-swap-pair"><div>${face(ownCard)}<span>You</span></div><span aria-hidden="true">↔</span><div>${face(card)}<span>${escapeHtml(opponent.name)}</span></div></div>`;
         markSelected(state.your_index, own);
-        markSelected(q, pos);
+        markSelected(q, pos, true);
         button('Swap',find('confirm_swap'));
         button('Keep',find('keep'),'btn-secondary');
     } else if (state.phase === 'snap') {
@@ -581,7 +597,10 @@ function buildCardInner(rank, suit) {
     return `<div class="card-rank">${rank}</div><div class="card-suit-icon">${getSuitSymbol(suit)}</div>`;
 }
 
+function buildCardBack() { return ''; } // The base theme draws backs with CSS.
+
 function buildPromptCard(rank, suit) {
+    if (rank == null) return `<div class="card card-back prompt-card" aria-label="Face-down card">${buildCardBack()}</div>`;
     const suitClass = getSuitClass(suit);
     const inner = buildCardInner(rank, suit);
     return `<div class="card card-face prompt-card ${suitClass}">${inner}</div>`;
@@ -641,6 +660,7 @@ function clearCardClickHandlers() {
         el.disabled = true;
     });
     activeClickHandlers = [];
+    document.querySelectorAll('.card-selected').forEach(card => card.classList.remove('card-selected'));
 }
 
 function makeHandClickable(callback, unknownOnly, allowed = () => true) {
