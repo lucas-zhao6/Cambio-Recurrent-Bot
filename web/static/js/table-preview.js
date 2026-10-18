@@ -76,7 +76,14 @@
         }
     };
     new MutationObserver(syncResults).observe(results,{attributes:true,attributeFilter:['class']});syncResults();
-    function closeSheet(){if(dialog.open)dialog.close();if(sheetContent){storage.append(sheetContent);sheetContent=null;}}
+    function restoreSheetContent(){
+        if(!sheetContent)return;
+        // Mobile Rules opens the shared details element. Dismiss that state too,
+        // or a later desktop resize restores an overlay over the game controls.
+        if(sheetContent===rules)rules.open=false;
+        storage.append(sheetContent);sheetContent=null;
+    }
+    function closeSheet(){if(dialog.open)dialog.close();restoreSheetContent();}
     function openSheet(kind){
         closeChat();closeSheet();
         sheetContent=kind==='table'?info:kind==='activity'?log:rules;
@@ -85,7 +92,7 @@
         dialog.querySelector('.mobile-sheet-content').append(sheetContent);dialog.showModal();
     }
     dialog.querySelector('button').onclick=closeSheet;
-    dialog.addEventListener('close',()=>{if(!dialog.open&&sheetContent){storage.append(sheetContent);sheetContent=null;}});
+    dialog.addEventListener('close',()=>{if(!dialog.open)restoreSheetContent();});
     dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientY<r.top || event.clientY>r.bottom || event.clientX<r.left || event.clientX>r.right)closeSheet();}});
     for(const key of Object.keys(buttons))buttons[key].onclick=()=>openSheet(key);
     notice.onclick=()=>openSheet('table');
