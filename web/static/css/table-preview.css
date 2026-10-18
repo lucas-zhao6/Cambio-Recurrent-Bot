@@ -345,20 +345,18 @@
 .inline-table-preview .opp-hand-grid.fixed-slots.wide-hand { width:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px); }
 .inline-table-preview .extended-hand .hand-grid.fixed-slots { height:calc(2 * var(--own-card-h) + var(--own-gap) + 32px); }
 .inline-table-preview .extended-hand .opp-hand-grid.fixed-slots { height:calc(2 * var(--opp-card-h) + var(--opp-gap) + 28px); }
-/* Only headers track the occupied column span. Their fixed height prevents
-   name/count changes from moving cards. */
+/* Only headers track the occupied column span. */
 .inline-table-preview .opponent-name,
 .inline-table-preview .your-label {
  text-align:center; padding:0; max-width:none;
  transition:transform 360ms ease,width 360ms ease;
- letter-spacing:0; text-transform:none;
+ text-transform:none;
 }
-.inline-table-preview .opponent-name .player-name-line,
-.inline-table-preview .your-label .player-name-line {
+.inline-table-preview .opponent-name { letter-spacing:0; }
+.inline-table-preview .opponent-name .player-name-line {
  display:flex; justify-content:center; width:100%; max-width:100%; height:16px; line-height:16px;
 }
-.inline-table-preview .opponent-name .opp-card-count,
-.inline-table-preview .your-label .own-hand-count {
+.inline-table-preview .opponent-name .opp-card-count {
  display:block; margin:2px 0 0; height:14px; line-height:14px;
  font-size:9px; color:#b6c9bb; font-weight:400;
 }
@@ -367,9 +365,8 @@
  .inline-table-preview .opponent-name,.inline-table-preview .your-label{transition:none;}
 }
 
-.inline-table-preview .your-label { height:15px; }
-.inline-table-preview .your-label .player-name-line,.inline-table-preview .your-label .own-hand-count { position:relative; top:-8px; }
-/* Overflow hands already had a count line in the live layout. */
-.inline-table-preview .extended-hand .your-label { height:30.5px; }
-.inline-table-preview .extended-hand .your-label .player-name-line,
-.inline-table-preview .extended-hand .your-label .own-hand-count { top:0; }
+/* Own count uses the live typography and natural spacing from style.css. */
+.inline-table-preview .your-label { text-transform:uppercase; }
+.inline-table-preview .your-label .player-name-line {
+ display:flex; justify-content:center; width:100%; max-width:100%;
+}
