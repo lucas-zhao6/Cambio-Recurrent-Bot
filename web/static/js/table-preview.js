@@ -17,7 +17,9 @@
     const storage=document.createElement('div');storage.hidden=true;document.body.append(storage);
     const info=document.createElement('section');info.className='mobile-table-info';storage.append(info);
     const dialog=document.createElement('dialog');dialog.id='mobile-sheet';dialog.setAttribute('aria-labelledby','mobile-sheet-title');
-    dialog.innerHTML='<header><h2 id="mobile-sheet-title"></h2><button type="button" aria-label="Close panel">✕</button></header><div class="mobile-sheet-content"></div>';
+    // Give the dialog a reading start point instead of auto-focusing its close button.
+    // Tab still reaches the close button with the shared :focus-visible keyboard ring.
+    dialog.innerHTML='<header><h2 id="mobile-sheet-title" tabindex="-1" autofocus></h2><button type="button" aria-label="Close panel">✕</button></header><div class="mobile-sheet-content"></div>';
     document.body.append(dialog);
     const footer=document.createElement('nav');footer.className='mobile-table-nav';footer.setAttribute('aria-label','Table tools');
     const buttons={};
@@ -164,6 +166,25 @@
             label.dataset.headerTarget=target;
         }
     }
+    function idleHandShift(felt,grid,style,translation,span){
+        const cardWidth=parseFloat(style.gridTemplateColumns),gap=parseFloat(style.columnGap)||0;
+        const center=grid.left-translation+(parseFloat(style.paddingLeft)||0)
+            +((span[0]+span[1]-2)/2)*(cardWidth+gap)+cardWidth/2;
+        return felt.left+felt.width/2-center;
+    }
+    function alignIdleHand(){
+        const grid=$('your-hand');
+        // Use the same occupied-column span as the header, including gaps and
+        // offscreen rows. Subtract the current animation to avoid feedback.
+        const shift=idleHandShift(table.getBoundingClientRect(),grid.getBoundingClientRect(),
+            getComputedStyle(grid),new DOMMatrixReadOnly(getComputedStyle(hand).transform).m41,
+            headerSpans.get('self')||[1,2]);
+        const previous=parseFloat(zone.style.getPropertyValue('--idle-shift'));
+        if(Number.isFinite(shift)&&(!Number.isFinite(previous)||Math.abs(shift-previous)>.1)){
+            zone.style.setProperty('--idle-shift',`${shift}px`);
+            if(layoutOpen===false)settleHand();
+        }
+    }
     function sync(){
         const state=currentState;
         connection.textContent=socket.connected?'Live':'Offline';connection.classList.toggle('offline',!socket.connected);
@@ -181,7 +202,7 @@
             });
         }
         alignHeaders();
-        zone.style.setProperty('--idle-shift',`${(zone.clientWidth-hand.offsetWidth)/2-hand.offsetLeft}px`);
+        alignIdleHand();
         railHint.hidden=!mobile||rail.scrollWidth<=rail.clientWidth+2;
         rail.setAttribute('aria-label',mobile?'Opponents. Swipe horizontally between complete player areas.':'Opponents');
         notice.hidden=!mobile || !(recoveryState?.bot_error || recoveryState?.disconnected?.length);
@@ -192,11 +213,8 @@
     }
     let actionable=false, following=true, followEpoch=0, displayedOwners=[], handSettles=Promise.resolve(), layoutOpen=null, layoutEpoch=0;
     const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
-    function setLayout(open){
-        if(layoutOpen===open)return;
-        const first=layoutOpen===null,epoch=++layoutEpoch;layoutOpen=open;
-        hand.getBoundingClientRect(); // Capture the current interpolated position on interruption.
-        zone.classList.toggle('is-idle',!open);
+    function settleHand(first=false){
+        const epoch=++layoutEpoch;
         const duration=first||reduced()?0:260;
         zone.inert=!!duration;zone.classList.toggle('is-settling',!!duration);
         hand.getBoundingClientRect();
@@ -204,6 +222,13 @@
         handSettles=(duration?(animations.length?Promise.allSettled(animations.map(a=>a.finished)):new Promise(resolve=>setTimeout(resolve,duration+34))):Promise.resolve()).then(()=>{
             if(epoch===layoutEpoch){zone.inert=false;zone.classList.remove('is-settling');}
         });
+    }
+    function setLayout(open){
+        if(layoutOpen===open)return;
+        const first=layoutOpen===null;layoutOpen=open;
+        hand.getBoundingClientRect(); // Capture the current interpolated position on interruption.
+        zone.classList.toggle('is-idle',!open);
+        settleHand(first);
     }
     function setActionable(state, interactive=true){
         const next=!!(interactive&&socket.connected&&!playback?.busy&&(state?.phase==='opening'||state?.legal.some(a=>a.kind!=='draw'&&(a.kind!=='snap'||a.args.length))));
