@@ -1,0 +1,93 @@
+.game-body {
+  background: linear-gradient(#071c20ca,#0c2023f0), #0d282b url('/static/arcade/marble.webp') center/cover fixed;
+  color: var(--cream);
+}
+.game-body .game-title { color: var(--cream); }
+.game-body .game-header { padding-bottom: 8px; border-bottom: 1px solid #54716a; }
+.game-body .turn-indicator { border-radius: 4px; background: #2a4547; border-color: #56716a; color: #dce9d6; }
+.game-body .turn-indicator.your-turn { color: #28251f; border-color: #e8be6c; background: var(--amber); }
+.game-body .room-toolbar { border-color: var(--line); color: var(--muted); }
+.game-body .room-toolbar a { color: var(--mint); font-family: var(--display); font-size: 21px; }
+.game-body :is(#connection-status,#compact-connection,.card-visibility-control,.rules-summary,.recovery-policy,.rules-summary summary,.recovery-policy summary) { color: #c4d8ca; }
+.game-body .room-toolbar button { font-size: 18px; }
+.game-body .participant-chip { border-radius: 4px; background: #253f40; color: var(--cream); border-color: #526c64; }
+.game-body .participant-chip > span { color: #c1d4c7; }
+.game-body .participant-chip::before { background: var(--mint); }
+.game-body .participant-chip[data-status=bot]::before { background: var(--amber); }
+.game-body .play-table {
+  background: linear-gradient(#13453fbb,#133d39e8), #17473c url('/static/arcade/marble.webp') center/cover;
+  border: 2px solid #638c77; border-radius: 9px;
+  box-shadow: inset 0 0 0 4px #122f2c, 0 4px 0 #0a171b;
+}
+.game-body .table-heading { align-items: baseline; text-transform: none; color: #f6e9c8; font: 400 21px/1 var(--display); letter-spacing: .01em; }
+.game-body .table-heading span:last-child { font: 500 11px/1.3 var(--body); }
+.game-body .opponent-name { color: #fff5dc; font-weight: 650; }
+.game-body :is(.your-label,.pile-label) { color: #ffdfa1; }
+.game-body .phase-title,.game-body .player-zone .phase-title { color: #fff0c8; font-family: var(--display); font-weight: 400; letter-spacing: .005em; }
+.game-body .player-zone .phase-title { font-size: clamp(24px,2.8vw,36px); line-height: .95; }
+.game-body .player-zone .prompt-text { color: #e5eddc; }
+.game-body :is(.player-zone,.prompt-area) .btn { border-radius: 4px; font: 400 22px/1 var(--display); padding: 8px 12px; }
+.game-body :is(.player-zone,.prompt-area) .btn-primary { color: #28241d; background: var(--amber); border-color: #f4d18a; }
+.game-body :is(.player-zone,.prompt-area) .btn-secondary { color: #fff1d2; background: #2b5d59; border-color: #7ea394; }
+.game-body :is(.player-zone,.prompt-area) .btn-cambio { color: #fff1d2; background: #a6312c; border-color: #d8735a; }
+.game-body .play-table .discard-card.empty { border: 1px dashed #94ae98; background: #122d2b66; }
+.game-body .card-art { position: absolute; inset: 0; border-radius: 5%; width: 100%; height: 100%; object-fit: fill; image-rendering: pixelated; pointer-events: none; }
+.game-body .card.card-face { position: relative; padding: 0; background: transparent; border: none; border-radius: 5%; }
+.game-body .card.card-back { background: url('/static/arcade/deck/back.webp') center/100% 100%; border: 0; border-radius: 5%; }
+.game-body .card-back::before,.game-body .card-back::after { display: none; }
+.game-body .deck-count { z-index: 1; }
+.game-body .card-eye { left: auto; right: 2px; top: 2px; color: #152d2a; background: #ffe7ad; border-radius: 3px; }
+.game-body .move-caption { background: #10292c; border-color: #5a7b68; color: #ebecd6; }
+.game-body .table-footnote { color: #c8d6c7; }
+.game-body :is(.prompt-area,.log-section,.chat-panel,.table-chat,.go-player,.recovery-panel) { color: var(--cream); background: var(--panel); border-color: var(--line); border-radius: 7px; }
+.game-body .player-zone .prompt-area { background: none; }
+.game-body .table-sidebar :is(.table-chat,.log-section) { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; }
+.game-body :is(.chat-heading,.log-title,.chat-form) { background: transparent; border-color: var(--line); }
+.game-body .chat-heading strong,.game-body .log-title { color: var(--cream); font: 400 25px/1 var(--display); letter-spacing: normal; text-transform: none; }
+.game-body :is(.chat-heading span,.chat-retention,.chat-empty,.chat-status,#chat-count,.log-help,.log-turn,.log-entry,.chat-meta,.chat-help) { color: #b5cfc3; }
+.game-body :is(.log-entry,.chat-message,.chat-messages,.game-log) { background: transparent; border-color: #49645d; }
+.game-body .chat-body,.game-body .chat-message p,.game-body .log-entry:first-child,.game-body .chat-meta strong { color: var(--cream); }
+.game-body .chat-composer #chat-input,.game-body #chat-input { background: #10272b; border-color: #58776a; color: var(--cream); }
+.game-body #chat-input::placeholder { color: #b1c5b8; }
+.game-body .chat-composer #chat-send { font: 400 19px/1 var(--display); border-radius: 4px; }
+.game-body .chat-toggle { background: #25514e; color: var(--cream); }
+.game-body :is(.recovery-policy,.rules-summary)[open],.game-body .table-references details[open],.game-body #mobile-sheet { background: var(--panel); color: var(--cream); border-color: #648271; border-radius: 7px; }
+.game-body :is(.rules-powers dt,.rules-summary strong,.rules-summary li::marker) { color: var(--amber); }
+.game-body :is(.rules-powers dd,.rules-summary li,.rules-note) { color: #d5dfd1; }
+.game-body .mobile-table-nav { background: #193236; border-radius: 6px; border: 1px solid var(--line); }
+.game-body .mobile-table-nav > button,.game-body .mobile-table-nav #chat-toggle { color: #e7edd8; background: #284546; border-radius: 4px; font: 400 19px/1 var(--display); }
+.game-body #mobile-sheet > header h2 { font: 400 27px/1 var(--display); }
+.game-body .game-over-overlay { background: #061819db; }
+.game-body .game-over-panel { width: min(490px,94vw); background: #203638; color: var(--cream); border: 2px solid #ba9960; border-radius: 9px; box-shadow: 0 5px 0 #122026; }
+.game-body .go-title { color: var(--cream); font: 400 48px/.95 var(--display); margin-bottom: 13px; }
+.game-body .go-winner { color: var(--amber); font-weight: 650; }
+.game-body .go-player { background: #172d30; border: 1px solid #47635a; text-align: left; }
+.game-body .go-winner-row { border-color: #d3a65c; background: #29413c; }
+.game-body .go-player > div { color: var(--cream); }
+.game-body #table-error,.game-body .chat-status.error { color: #ffb89d; }
+.game-body .cambio-banner { background: #7b302b; border-color: #cd7e5d; color: #fff1d5; }
+@media(max-width:679px){
+  .game-body .game-header { padding-bottom: 3px; }
+  .game-body .game-title { font-size: 29px; }
+  .game-body .player-zone .phase-title { font-size: 24px; }
+  .game-body.mobile-table-preview .player-zone .prompt-buttons .btn { font-size: 20px; padding: 6px 9px; }
+  .game-body .game-over-panel { padding: 18px; }
+  .game-body .go-title { font-size: 39px; }
+}
+/* On phones the chat panel supplies its own surface inside a transparent overlay. */
+.mobile-table-preview .table-chat { background: none; border: none; box-shadow: none; }
+.game-body .go-buttons { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: center; gap: 9px; }
+@media (max-width: 520px) {
+  .game-body .go-buttons { display: grid; grid-template-columns: 1fr; }
+  .game-body .go-buttons .btn { width: 100%; min-height: 42px; }
+  .game-body .game-over-panel { max-height: calc(100dvh - 24px); overflow-y: auto; }
+}
+@media (min-width: 680px) {
+  .game-body.inline-table-preview .table-sidebar :is(.chat-heading,.chat-messages,.chat-form,.log-title,.game-log) { padding-inline: 14px; }
+  .game-body.inline-table-preview .table-sidebar .chat-heading { padding-top: 12px; }
+  .game-body.inline-table-preview .table-sidebar .chat-form { padding-bottom: 7px; }
+}
+@media (min-width: 1000px) and (min-height: 780px) {
+  .game-body.inline-table-preview { --own-card-w: 72px; --own-card-h: 96px; --opp-card-w: 51px; --opp-card-h: 68px; }
+  .game-body.inline-table-preview .table-center .card { width: 47px; height: 64px; }
+}

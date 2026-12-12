@@ -1,22 +1,15 @@
 /* Local lobby review; room/session authorization stays in the existing transport. */
 (() => {
- const css=document.createElement('link');css.rel='stylesheet';css.href='/static/css/lobby-preview.css';document.head.append(css);
- const top=document.createElement('header');top.className='lobby-topbar';document.querySelector('.lobby-container').prepend(top);top.append(document.querySelector('.lobby-brand'),$('connection-status'));
- document.querySelector('.lobby-heading h1').textContent='A table for friends.';
- document.querySelector('.lobby-heading p').textContent='Friends, bots, or both. Lowest hand wins.';
- document.querySelector('.intro').hidden=true;
  const info=document.createElement('details');info.className='lobby-help';info.innerHTML='<summary>Seats & reconnecting</summary><p>Your seat stays in this browser. Keep its cookies to return. After 30 seconds offline, the host can offer bot cover; returning players reclaim their seat. Hosting can be transferred if the host stays offline. Nothing changes automatically.</p>';
  document.querySelector('.lobby-container').append(info);
  document.querySelectorAll('.privacy-note:not(#lobby-recovery)').forEach(p=>p.hidden=true);
  const linkDetails=document.querySelector('.invite-link-details');
- const labels={rollout_baseline:'Belief Rollout · default · ⭐⭐⭐⭐',tree:'Tree Search · ⭐⭐⭐',balanced:'Base (balanced) · ⭐⭐',aggressive:'Base (aggressive) · ⭐⭐',cautious:'Base (cautious) · ⭐⭐'};
+ const labels={rollout_baseline:'Belief Rollout · default · 4 stars',tree:'Tree Search · 3 stars',balanced:'Base (balanced) · 2 stars',aggressive:'Base (aggressive) · 2 stars',cautious:'Base (cautious) · 2 stars'};
  for(const type of Object.keys(labels)){const option=[...$('player-type').options].find(option=>option.value===type);if(option){option.textContent=labels[type];$('player-type').append(option);}}
  const note=()=>{$('student-note').hidden=true;$('student-note').textContent='';};
  $('player-type').addEventListener('change',note);note();
  const markRoom=data=>{
   document.body.classList.add('seated-lobby');document.body.classList.toggle('full-lobby',data.players.length===6);
-  document.querySelector('.lobby-heading h1').textContent='Your table.';
-  document.querySelector('.lobby-heading p').textContent='Send the code. Save a seat. Deal when ready.';
   $('player-list').setAttribute('role','list');
   [...$('player-list').children].forEach((row,i)=>{const p=data.players[i];row.setAttribute('role','listitem');row.querySelector('.player-name').title=p.name;
    row.querySelector('.player-type').textContent=p.type==='human'?`${p.id===data.your_seat?'You · ':''}${p.host?'Host · ':''}${p.connected?'Online':'Reconnecting'}`:labels[p.type]||p.type;

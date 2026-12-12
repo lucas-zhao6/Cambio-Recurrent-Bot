@@ -16,7 +16,9 @@ test('hiding own and opponent cards removes face markup, accessible labels and d
   const nodes={'your-hand':new Element(),'opponents-area':new Element()};
   const ctx={document:{getElementById:id=>nodes[id],createElement:()=>new Element()},
     getSuitClass:()=>'',getSuitSymbol:s=>s};
+  ctx.window = {};
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync('web/static/arcade/deck.js','utf8'),ctx);
   vm.runInContext(fs.readFileSync('web/static/js/player-label.js','utf8'),ctx);
   vm.runInContext(source.slice(source.indexOf('function labelCard('),source.indexOf('function submitAction('))+
     source.slice(source.indexOf('function renderOpponents('),source.indexOf('function buildPromptCard(')),ctx);

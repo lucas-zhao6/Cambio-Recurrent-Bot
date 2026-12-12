@@ -185,11 +185,6 @@ socket.on('game_restarted', () => {
 
 
 function mountTableLayout() {
-    const theme = document.createElement('link');
-    theme.rel = 'stylesheet';
-    theme.href = '/static/css/house.css';
-    document.head.appendChild(theme);
-    document.querySelector('.game-title').innerHTML = '<span class="brand-mark" aria-hidden="true">♧</span><span class="brand-copy">cambio<small>A little luck. A good memory.</small></span>';
     const layout = document.createElement('main');
     layout.className = 'game-layout';
     const table = document.createElement('section');
@@ -591,13 +586,14 @@ function renderHand(hand, capacity) {
 }
 
 function buildCardInner(rank, suit) {
-    if (rank === 'Joker') {
-        return `<div class="card-rank">JKR</div>`;
-    }
-    return `<div class="card-rank">${rank}</div><div class="card-suit-icon">${getSuitSymbol(suit)}</div>`;
+    const src = window.CambioDeck.url(rank, suit);
+    const label = rank === 'Joker' ? 'Joker' : rank + ' of ' + suit;
+    return '<img class="card-art" src="' + src + '" alt="' + escapeHtml(label) + '" draggable="false">';
 }
 
-function buildCardBack() { return ''; } // The base theme draws backs with CSS.
+function buildCardBack() {
+    return '<img class="card-art" src="/static/arcade/deck/back.webp" alt="" draggable="false">';
+}
 
 function buildPromptCard(rank, suit) {
     if (rank == null) return `<div class="card card-back prompt-card" aria-label="Face-down card">${buildCardBack()}</div>`;
@@ -611,7 +607,7 @@ function renderLog(log) {
     const previousScroll = logEl.scrollTop;
     logEl.innerHTML = '';
     [...log].reverse().forEach(entry => {
-        entry=entry.replace('bottom positions 0 and 1','bottom two cards').replace(/position (\d+)/g,(_,position)=>spotName(Number(position)));
+        entry=entry.replace(/(Dealt four cards each; bottom positions 0 and 1 are known\.) house-v[\w.-]+$/, 'Dealt four cards each. Remember your bottom two.').replace('bottom positions 0 and 1','bottom two cards').replace(/position (\d+)/g,(_,position)=>spotName(Number(position)));
         const div = document.createElement('div');
         div.className = 'log-entry';
         const match = entry.match(/^Turn (\d+) · (.*)$/);

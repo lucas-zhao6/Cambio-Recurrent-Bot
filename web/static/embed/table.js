@@ -41,7 +41,7 @@
   function card(data, action, highlight=false) {
     const b=document.createElement('button'); b.type='button'; b.className='card'; b.disabled=!action;
     if (!data) { b.classList.add('empty'); b.textContent='—'; b.setAttribute('aria-label',say('Empty discard pile','空弃牌堆')); }
-    else if (!data.known && !data.rank) { b.classList.add('back'); b.textContent='?'; b.setAttribute('aria-label',say('Hidden card','未知牌')); }
+    else if (!data.known && !data.rank) { b.classList.add('back'); b.setAttribute('aria-label',say('Hidden card','未知牌')); }
     else {
       b.append(CambioCardFace.create(data.rank,data.suit));
       if (['Hearts','Diamonds'].includes(data.suit)) b.classList.add('red');
@@ -72,14 +72,14 @@
     resetControls();$('help').hidden=true;$('held-wrap').hidden=true;
     $('step').textContent=say(`Learn by playing · ${step+1} / 5`,`边玩边学 · ${step+1} / 5`);
     $('you-label').textContent=say('YOUR CARDS · BOTTOM ROW','你的牌 · 下方这一排');
-    $('opponent-label').textContent=say('OPD STUDENT · YOUR OPPONENT','OPD STUDENT · 你的对手');
+    $('opponent-label').textContent=say('BELIEF ROLLOUT · YOUR OPPONENT','BELIEF ROLLOUT · 你的对手');
     const cards=[cardValue('K','Hearts',0),cardValue(step>=2?'3':'9','Clubs',1),{position:2},{position:3}];
     let drawAction=null, target=null, targetPosition=1, discard=null, cue='', complete=true;
     const hint=text=>{const p=document.createElement('p');p.className='guide-cue';p.textContent=text;$('guide-extra').append(p);};
     $('opponent').replaceChildren(...[0,1,2,3].map(position=>card({position})));
     if(step===0){
       $('title').textContent=say('Aim for fewer points.','点数越少越好。');
-      $('instruction').textContent=say('Your four cards are at the bottom; your opponent’s are at the top. A “?” means you don’t know that card yet. At the end, add up your cards—the lower total wins.','下面四张是你的牌，上面是对手的牌。“?” 表示你还不知道这张牌。游戏结束时，把各自的牌加起来，总点数低的一方获胜。');
+      $('instruction').textContent=say('Your four cards are at the bottom; your opponent’s are at the top. Face-down cards are still unknown. At the end, add up your cards—the lower total wins.','下面四张是你的牌，上面是对手的牌。牌背朝上的牌还没翻开。游戏结束时，把各自的牌加起来，总点数低的一方获胜。');
       guideList([say('Ace (A): 1 point','A：1 分'),say('2–10: the number on the card','2–10：牌上的数字就是点数'),say('J / Q / black King (K): 10 points','J / Q / 黑 K：10 分'),say('Red King (K): −1 point—a good card to keep!','红 K：−1 分，值得留下！'),say('Joker (JKR): 0 points','Joker（JKR）：0 分')]);
       cue=say('You start knowing two cards. This widget keeps cards you’ve learned face up for you. This is a practice table—take your time.','起初你知道两张牌。在这个小桌里，看过的牌会保持翻开。不用急，这只是练习。');
     }else if(step===1){
@@ -97,7 +97,7 @@
       }else{
         cards[1]=cardValue('3','Clubs',1);discard=cardValue('9','Clubs');
         $('instruction').textContent=say('Nice: 9 out, 3 in. Your total just dropped by 6 points. Your old 9 is now face up in the discard pile.','很好，9 换成了 3，总点数少了 6 分。旧的 9 现在翻开放在弃牌堆里。');
-        cue=say('In a real turn, you can replace any of your cards—even a “?”. If you don’t want the new card, choose “Discard draw” instead.','正式游戏中，你可以替换自己的任意一张牌，包括“?”。如果不想要新牌，就选“弃掉新牌”。');
+        cue=say('In a real turn, you can replace any of your cards—even a face-down card. If you don’t want the new card, choose “Discard draw” instead.','正式游戏中，你可以替换自己的任意一张牌，包括牌背朝上的牌。如果不想要新牌，就选“弃掉新牌”。');
       }
     }else if(step===2){
       complete=practice===2;discard=practice?cardValue('7','Hearts'):cardValue('9','Clubs');
@@ -106,7 +106,7 @@
         $('instruction').textContent=say('Imagine your next draw is a 7. Throwing away the card you just drew can unlock a power. Try “Discard the 7” below.','假设下一回合摸到了 7。弃掉刚摸的牌，有时能发动技能。试着点击下面的“弃掉这张 7”。');
         $('held-wrap').hidden=false;$('held').replaceChildren(card(cardValue('7','Hearts')));
       }else if(practice===1){
-        $('instruction').textContent=say('A 7 lets you peek: look at one of your cards without moving it. Click the outlined “?” in your hand.','7 可以让你“看牌”：看一张自己的牌，不改变它的位置。点击自己手中有边框提示的“?”。');
+        $('instruction').textContent=say('A 7 lets you peek: look at one of your cards without moving it. Click the outlined face-down card in your hand.','7 可以让你“看牌”：看一张自己的牌，不改变它的位置。点击自己手中带边框的那张暗牌。');
         targetPosition=2;target=()=>{practice=2;guide();};
       }else{
         cards[2]=cardValue('2','Diamonds',2);

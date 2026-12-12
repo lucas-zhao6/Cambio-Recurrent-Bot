@@ -1,7 +1,6 @@
 /* Local opt-in prototype only. Reuses authorized action/chat DOM and handlers. */
 (() => {
     const $ = id => document.getElementById(id);
-    const css = document.createElement('link'); css.rel='stylesheet'; css.href='/static/css/table-preview.css'; document.head.append(css);
     document.body.classList.add('inline-table-preview');
     const table=document.querySelector('.play-table'), sidebar=document.querySelector('.table-sidebar');
     const prompt=$('prompt-area'), hand=document.querySelector('.your-section'), chat=$('table-chat');
@@ -320,5 +319,5 @@
     socket.on('connect',()=>{followEpoch++;displayedOwners=[];sync();});socket.on('disconnect',()=>{followEpoch++;setActionable(currentState,false);sync();});socket.on('recovery_state',()=>requestAnimationFrame(sync));
     media.addEventListener('change',setMode);window.addEventListener('resize',()=>{updateViewport();sync();});
     window.visualViewport?.addEventListener('resize',updateViewport);window.visualViewport?.addEventListener('scroll',updateViewport);
-    css.onload=()=>{updateViewport();sync();};setMode();renderPresence();setActionable(currentState);
+    setMode();renderPresence();setActionable(currentState);
 })();

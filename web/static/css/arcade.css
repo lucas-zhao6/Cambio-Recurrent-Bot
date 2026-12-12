@@ -1,0 +1,38 @@
+@font-face {
+  font-family: Jersey;
+  src: url('/static/arcade/jersey-10.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+:root {
+  --night: #0c1d23; --panel: #1c3437; --panel-hi: #2c494b;
+  --mint: #97e0c8; --cream: #fff0ce; --amber: #ffca69; --red: #e65d47;
+  --ink: var(--cream); --muted: #bbcbc4; --paper: var(--night); --line: #45615d;
+  --green: #93dfc3; --gold: var(--amber);
+  --display: Jersey, 'Courier New', monospace;
+  --body: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+::selection { background: #ffd573; color: #222127; }
+body { font-family: var(--body); color: var(--cream); background-color: var(--night); }
+body :is(button,a,input,select,summary,textarea):focus-visible { outline: 3px solid #ffb640; outline-offset: 3px; }
+body :is(input,textarea,select) { accent-color: #a8362b; }
+body .game-title { color: var(--cream); font: 400 39px/.9 var(--display); letter-spacing: -.025em; text-decoration: none; gap: 10px; }
+body .brand-mark { display: inline-block; width: 24px; height: 32px; border-radius: 3px; background: url('/static/arcade/deck/back.webp') center/100% 100%; transform: rotate(-9deg); }
+body .brand-copy { font: inherit; }
+body .btn,body #add-btn,body #start-btn,body .remove-btn {
+  border-radius: 5px;
+  font: 400 23px/1 var(--display);
+  letter-spacing: .005em;
+  cursor: pointer;
+  text-shadow: none;
+}
+body :is(.btn-primary,#start-btn,.btn-cambio) { background: var(--amber); color: #292324; border: 1px solid #ddb36f; box-shadow: 0 3px 0 #98663c; }
+body .btn-secondary,body #add-btn { background: #38645e; color: #fff4d7; border: 1px solid #619085; box-shadow: 0 3px 0 #172d30; }
+body :is(.btn-muted,.btn-end-table) { color: #d7e3d5; background: #293e41; border: 1px solid #526461; }
+body button:not(.card):not(:disabled):hover { filter: brightness(1.1); }
+body button:not(.card):not(:disabled):active { translate: 0 1px; }
+body button:disabled:not(.card) { cursor: default; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

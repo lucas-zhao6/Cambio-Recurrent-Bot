@@ -2,18 +2,8 @@
    Position/knowledge badges belong to the stationary slot, never to a ghost. */
 (() => {
     function art(data) {
-        const red=data?.suit==='Hearts'||data?.suit==='Diamonds';
-        const face=!!data?.rank, color=red?'#b54b3d':'#273c35';
-        const frame=`<rect x="1" y="1" width="98" height="138" rx="10" fill="${face?'#fffcf0':'#173d35'}" stroke="${face?'#dedac8':'#91a58a'}" stroke-width="1.5"/>`;
-        const front=data?.rank==='Joker'?`<text x="50" y="72" font-size="28" fill="${color}">JKR</text>`:
-            `<text x="50" y="48" font-size="38" fill="${color}">${escapeHtml(data?.rank||'')}</text><text x="50" y="96" font-size="42" fill="${color}">${getSuitSymbol(data?.suit)}</text>`;
-        // No document-wide SVG IDs: every card, including cloned ghosts, is independent.
-        const stripes=Array.from({length:22},(_,i)=>{const y=i*10-80,x1=Math.max(0,-y),x2=Math.min(82,122-y);return x2>x1?`<path d="M${9+x1} ${9+Math.max(0,y)} L${9+x2} ${9+Math.min(122,y+82)}"/>`:'';}).join('');
-        const back=`<g stroke="#d4ba73" stroke-opacity=".065" stroke-width="1">${stripes}</g><rect x="9" y="9" width="82" height="122" rx="6" fill="none" stroke="#d4ba73" stroke-opacity=".32" stroke-width="1.4"/><text class="card-art-star" x="50" y="72" font-size="38" fill="#c6af74" opacity=".85">✦</text>`;
-        return `<svg class="card-art" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><g font-family="Georgia,serif" font-weight="700" text-anchor="middle" dominant-baseline="central">${frame}${face?front:back}</g></svg>`;
+        return data?.rank ? buildCardInner(data.rank, data.suit) : buildCardBack();
     }
-    buildCardInner=(rank,suit)=>art({rank,suit});
-    buildCardBack=()=>art(null);
     const originalRender=renderState;
     renderState=state=>{
         originalRender(state);

@@ -1,0 +1,25 @@
+body.embed-arcade { margin: 0; background: #142e30; color: var(--cream); font-family: var(--body); }
+.embed-arcade #widget { padding: 16px; }
+.embed-arcade .table {
+  padding: 16px 5px; background: linear-gradient(#184d41aa,#123a35d9),url('/static/arcade/marble.webp') center/cover;
+  border: 1px solid #70937c; border-radius: 7px; color: var(--cream);
+}
+.embed-arcade :is(.seat-label,.eyebrow,.piles>div>small) { color: #dfd8b7; font-family: var(--body); font-weight: 650; }
+.embed-arcade .card { border-radius: 4px; }
+.embed-arcade .arcade-face { display: block; height: 100%; width: 100%; border-radius: inherit; image-rendering: pixelated; }
+.embed-arcade .card.back { border: none; background: url('/static/arcade/deck/back.webp') center/100% 100%; color: transparent; }
+.embed-arcade .card.empty { border-color: #799c8b; color: #c7d5bd; }
+.embed-arcade .card.playable { box-shadow: 0 0 0 2px var(--amber); }
+.embed-arcade .card.selected { box-shadow: 0 0 0 3px #f39668; }
+.embed-arcade h1 { font: 400 33px/1 var(--display); color: var(--cream); }
+.embed-arcade .controls,.embed-arcade #guide-extra { color: #e5e6ce; }
+.embed-arcade .controls p { font-family: var(--body); }
+.embed-arcade :is(.status,.text-button) { color: #b7d2c2; }
+.embed-arcade .error,.embed-arcade .cambio-final { color: #ffb798; }
+.embed-arcade #actions :is(button,.full-game-link) { border: 1px solid #64867a; border-radius: 4px; background: #2e5451; color: var(--cream); font: 400 20px/1 var(--display); }
+.embed-arcade #actions button.primary { background: var(--amber); color: #262520; border-color: #d8b06c; }
+.embed-arcade .call-notice { border-color: #a36c4f; background: #62302b; color: var(--cream); }
+@media(max-width:560px) { .embed-arcade #widget { padding: 10px; } }
+html:has(.embed-arcade) { background: #142e30; }
+.embed-arcade #widget { width: min(100%, 1020px); margin: 0 auto; }
+.embed-arcade #guide-extra .guide-cue { color: #bad4bf; }

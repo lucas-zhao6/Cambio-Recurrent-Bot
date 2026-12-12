@@ -23,6 +23,9 @@ socket.on('room_joined', data => {
 });
 socket.on('lobby_state', data => {
     room = data;
+    document.body.classList.add('seated-lobby');
+    document.getElementById('lobby-title').textContent = 'Your table';
+    document.querySelector('.lobby-heading p').textContent = 'Invite friends or add a bot, then deal.';
     $('lobby-visibility-control').hidden = !data.is_host;
     $('lobby-keep-cards-visible').checked = data.next_keep_cards_visible === true;
     $('lobby-keep-cards-visible').disabled = !data.is_host || !socket.connected;

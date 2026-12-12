@@ -17,9 +17,10 @@ function setup(phase,legal){
     querySelector:s=>{if(s==='.deck-card')return {parentElement:{querySelector:()=>({append(){}})}};const pos=s.match(/data-position="(\d+)"/);return (s.startsWith('#your-hand')?own:other).find(c=>c.dataset.position===pos?.[1]);}};
   const ctx={document,currentState:state,submitAction:a=>{if(a)submitted.push(a);},renderState(){},heldRect(){},window:{},getSuitClass:s=>s==='Hearts'?'suit-red':'suit-black',getSuitSymbol:s=>s==='Hearts'?'♥':'♣',escapeHtml:s=>String(s).replace(/</g,'&lt;')};
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync('web/static/arcade/deck.js','utf8'),ctx);
   vm.runInContext(source.slice(source.indexOf('function markSelected('),source.indexOf('function spotName('))+
     source.slice(source.indexOf('function renderDecision('),source.indexOf('function renderResults('))+
-    source.slice(source.indexOf('function buildCardBack('),source.indexOf('function renderLog('))+
+    source.slice(source.indexOf('function buildCardInner('),source.indexOf('function renderLog('))+
     source.slice(source.indexOf('function addButton('),source.indexOf('function getSuitClass('))+
     source.slice(source.indexOf('let activeClickHandlers'),source.indexOf('function slotElement(')),ctx);
   vm.runInContext(fs.readFileSync('web/static/js/card-preview.js','utf8'),ctx);
@@ -32,9 +33,9 @@ test('checked swap backs include artwork immediately, both gapped targets stay s
   assert.deepEqual(f.selected(),[[2,3],[0,2]]);assert.deepEqual(f.enabled(),[]);
   f.state.own_hand[1]={position:3,known:true,rank:'6',suit:'Clubs'};
   f.state.opponents[0].cards[1]={position:2,known:true,rank:'2',suit:'Hearts'};f.render();
-  assert.match(f.nodes['prompt-text'].html,/card-face/);assert.match(f.nodes['prompt-text'].html,/>6<|>2</);
+  assert.match(f.nodes['prompt-text'].html,/card-face/);assert.match(f.nodes['prompt-text'].html,/clubs-6\.webp/);assert.match(f.nodes['prompt-text'].html,/hearts-2\.webp/);
   f.state.own_hand[1]={position:3,known:false};f.state.opponents[0].cards[1]={position:2,known:false};f.render();
-  assert.doesNotMatch(f.nodes['prompt-text'].html,/card-face|>6<|>2</);
+  assert.doesNotMatch(f.nodes['prompt-text'].html,/card-face|clubs-6|hearts-2|6 of Clubs|2 of Hearts/);
   f.ctx.clearCardClickHandlers();assert.deepEqual(f.selected(),[]);
 });
 test('king target stages highlight only occupied legal candidates and submit visual positions',()=>{
