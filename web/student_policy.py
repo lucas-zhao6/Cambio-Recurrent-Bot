@@ -8,7 +8,7 @@ from distillation.inference import Network, Seat
 
 BOT_TYPE = 'opd_student_v15'
 CHECKPOINT = Path(__file__).resolve().parents[1] / 'distillation' / 'student-v15.npz'
-CHECKPOINT_SHA256 = '2223cc3c649b771147857a92dd248e6ea9c3679a003c40f2b25c2485b0ed9561'
+CHECKPOINT_SHA256 = '8ce666529f65ee147f2a3405098c46d06dee32765f23a05221a5c354988c2ac2'
 
 
 class StudentUnavailable(ValueError):
@@ -19,7 +19,7 @@ class StudentUnavailable(ValueError):
 def load_model():
     try:
         net = Network.read(CHECKPOINT, CHECKPOINT_SHA256)
-        if net.width != 128 or sum(v.size for v in net.w.values()) != 173953:
+        if net.width != 256 or sum(v.size for v in net.w.values()) != 636673:
             raise ValueError('Unexpected model architecture')
         return net
     except Exception:

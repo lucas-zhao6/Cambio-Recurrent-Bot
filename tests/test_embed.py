@@ -16,6 +16,12 @@ install_embed(app)
 BASE = 'https://cambio.lucas-zhao.com'
 
 
+def test_health_reports_the_verified_student():
+    response = app.test_client().get('/healthz', base_url=BASE)
+    assert response.get_json() == {'status': 'ok'}
+    assert response.headers['X-Cambio-Student-SHA256'] == CHECKPOINT_SHA256
+
+
 def test_embed_is_only_frameable_page():
     client = app.test_client()
     response = client.get('/embed', base_url=BASE)

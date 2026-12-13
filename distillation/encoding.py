@@ -3,11 +3,11 @@ import numpy as np
 from custom_game.engine import RULES_VERSION
 from custom_game.policies import DecisionModel
 
-VERSION = 'decision-gru-15-v1'
+VERSION = 'decision-gru-15-posterior-v2'
 PHASES = ('action','peek_own','peek_other','blind_swap','king_target','king_decide','snap','call')
 KINDS = ('discard','replace','skip_power','peek','swap','king_peek','keep','confirm_swap','snap','continue','call')
 RANKS = ('A','2','3','4','5','6','7','8','9','10','J','Q','K','Joker')
-CARD = 26
+CARD = 40
 STATE = 8+7+7+11+6*(CARD+4)+4*CARD
 ACTION = len(KINDS)+10+2*CARD
 
@@ -21,6 +21,7 @@ def features(o):
     cards=dm.cards
     relative=lambda q:(q-p)%n
     zeros=np.zeros(CARD,dtype=np.float32)
+    newest=max([*o.discard,*(t for h in o.hands for t in h),o.held or 0])
     def card(token,owner):
         if token is None:
             return zeros
@@ -36,6 +37,18 @@ def features(o):
         v[19]=dm.totals[owner]/30 if owner is not None else 0.
         for q,k in enumerate(o.knowledge):
             v[20+relative(q)]=float(token in k)
+        opening=token<4*n
+        age=max(0,newest-token)
+        if owner is not None:
+            rel=relative(owner)
+            own=token in o.knowledge[owner]
+            fresh=not opening and age<=n
+            v[26:]=[opening, opening and token//4==owner, opening and token%4<2,
+                    min(16,age)/12 if not opening else 0, fresh,token==newest,own,
+                    len(o.hands[owner])/5,rel/5,owner==o.caller,
+                    any(token in k for i,k in enumerate(o.knowledge) if i!=owner),
+                    own and not opening, o.caller is not None and 0<rel<o.remaining,
+                    (sum(t in o.knowledge[owner] for t in o.hands[owner]))/5]
         return v
     hands=[[card(t,q) for t in hand] for q,hand in enumerate(o.hands)]
     drawn=card(o.held,p)

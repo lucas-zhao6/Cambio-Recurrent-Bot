@@ -3,11 +3,11 @@ import hashlib
 import numpy as np
 import pytest
 
-from custom_game.engine import Game
+from custom_game.engine import Action, Game
 from web.student_policy import BOT_TYPE, CHECKPOINT, CHECKPOINT_SHA256, StudentPolicy, StudentUnavailable, load_model
 from web.production import PUBLIC_BOT_TYPES
 from web.house_manager import BOT_TYPES
-from tests.visibility_support import Client, errors, server
+from tests.visibility_support import Client, arranged, errors, server
 
 
 def test_default_transport_and_shared_parameters(server, monkeypatch):
@@ -50,4 +50,30 @@ def test_reject_wrong_seat_and_bad_digest(monkeypatch):
         m.setattr('web.student_policy.CHECKPOINT_SHA256','bad')
         load_model.cache_clear()
         with pytest.raises(StudentUnavailable):load_model()
-    assert load_model().width==128
+    assert load_model().width==256
+
+
+def test_student_masks_swaps_in_the_same_hand(monkeypatch):
+    game = arranged(draw='JS')
+    game.step(Action('draw'))
+    game.step(Action('discard'))
+    obs = game.observation(0, False)
+    scores = np.zeros(len(obs.legal), dtype=np.float32)
+    scores[obs.legal.index(Action('swap', (0, 0, 0, 1)))] = 3
+    scores[obs.legal.index(Action('swap', (0, 0, 1, 1)))] = 2
+    policy = StudentPolicy(0, 2)
+    monkeypatch.setattr(policy.agent.network, 'step', lambda x, a, h: (scores.copy(), h))
+    assert policy.choose(obs) == Action('swap', (0, 0, 1, 1))
+
+
+def test_late_call_overrides_continue_before_selection(monkeypatch):
+    game = Game(seed=624, record=False)
+    while game.phase != 'call':
+        game.step(game.observation(game.decision_player, False).legal[0])
+    policy = StudentPolicy(game.decision_player, 2)
+    monkeypatch.setattr(policy.agent.network, 'step', lambda x, a, h: (np.array([1., -1.]), h))
+    for turn, expected in [(59, 'continue'), (60, 'call'), (61, 'call')]:
+        game.turn = turn
+        obs = game.observation(game.decision_player, False)
+        assert policy.choose(obs) == Action(expected)
+        assert policy.choose(obs) == Action(expected)

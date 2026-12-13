@@ -162,7 +162,7 @@ def test_student_can_play_after_a_missed_snap_expands_a_hand():
     policy=StudentPolicy(1,2);obs=g.observation(1,False)
     assert len(obs.hands[0])>4
     assert policy.choose(obs) in obs.legal
-    assert policy.agent.network.width==128
+    assert policy.agent.network.width==256
 
 
 @pytest.mark.parametrize('draw,action',[

@@ -11,7 +11,7 @@ Cambio is a multiplayer hidden-card game for the browser. Play with friends or a
 - `distillation/`: the recurrent policy architecture and distillation loss from the research experiment.
 - `tests/`: rules, observation handling, and interface tests.
 
-The research write-up compares a frozen recurrent student with a search teacher. The original v1.3 checkpoint remains offline. The live game and embedded round use a separate 173,953-parameter v1.5 model in `distillation/student-v15.npz`. The server checks its SHA-256 before accepting traffic and shares the NumPy weights across seats. Each bot gets fresh memory every round.
+The research write-up compares a frozen recurrent student with a search teacher. The original v1.3 checkpoint remains offline. The live game and embedded round use a 636,673-parameter v1.5 model distilled from search on 2–6 player tables, including hands expanded by snap penalties. The weights are stored in `distillation/student-v15.npz`. The server checks its SHA-256 before accepting traffic and shares the NumPy weights across seats. Each bot gets fresh memory every round.
 
 ## Portfolio embed
 

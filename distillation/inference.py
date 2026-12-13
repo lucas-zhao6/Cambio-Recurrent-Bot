@@ -69,6 +69,15 @@ class Seat:
         if not np.isfinite(scores).all():
             raise ValueError('Non-finite scores')
         self.h=h
+        # Swapping two cards in the same hand has the same effect on the
+        # score and known cards as skipping. Use the teacher's action domain.
+        if obs.phase=='blind_swap':
+            for i,move in enumerate(obs.legal):
+                if move.kind=='swap' and move.args[0]==move.args[2]:scores[i]=-np.inf
+        if obs.phase == 'call' and obs.turn >= 60:
+            self.action = next(move for move in obs.legal if move.kind == 'call')
+            self.last = obs
+            return self.action
         # Canonical first action on a numerical tie (e.g. two exchangeable unknown cards).
         self.action=obs.legal[int(np.argmax(scores >= scores.max()-1e-5))]
         self.last=obs

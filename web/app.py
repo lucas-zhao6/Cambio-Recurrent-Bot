@@ -69,7 +69,10 @@ def legacy_game(player_id):
 
 @app.get('/healthz')
 def health():
-    return {'status': 'ok'}
+    # Production sets this only after verifying and loading the checkpoint.
+    digest = app.config.get('CAMBIO_STUDENT_SHA256')
+    headers = {'X-Cambio-Student-SHA256': digest} if digest else {}
+    return {'status': 'ok'}, 200, headers
 
 
 @socketio.on('connect')
