@@ -156,13 +156,13 @@ def test_penalty_action_replays_deterministically_and_records_structured_outcome
     assert all(c is None for c in (m.replay.shadow.observation(1).at(0,i) for i in (4,5,6)))
 
 
-def test_student_capacity_guard_still_rejects_growth_without_substitution():
-    from web.student_policy import StudentPolicy,StudentUnavailable
+def test_student_can_play_after_a_missed_snap_expands_a_hand():
+    from web.student_policy import StudentPolicy
     g=snapping(arranged());g.step(Action('snap',(2,3)))
     policy=StudentPolicy(1,2);obs=g.observation(1,False)
-    policy.queue_observation(obs)
-    with pytest.raises(StudentUnavailable):policy.choose(obs)
-    assert policy.agent is None
+    assert len(obs.hands[0])>4
+    assert policy.choose(obs) in obs.legal
+    assert policy.agent.network.width==128
 
 
 @pytest.mark.parametrize('draw,action',[
@@ -285,10 +285,10 @@ def test_student_observation_receives_public_failure_without_capacity_growth():
     m=manager();m.game=snapping(arranged(own=('3C','4C','5C','6C'),draw='3S'))
     policy=StudentPolicy(1,2);m.policies[1]=policy
     m._step(Action('snap',(0,1)))  # One leaves, one penalty: capacity remains four.
-    queued=policy._pending[-1]
+    queued=m.game.observation(1,False)
     assert queued.at(0,0).rank=='4' and queued.at(0,0).suit=='Clubs'
     assert queued.at(0,3) is None
-    assert not policy._error
+    assert policy.choose(queued) in queued.legal
 
 
 def test_attempt_order_keeps_original_target_after_wrong_face_is_shown():

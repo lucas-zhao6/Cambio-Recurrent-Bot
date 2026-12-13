@@ -69,10 +69,10 @@ def test_native_policy_handles_complete_drawable_exhaustion(kind):
     g.step(action);assert g.phase=='over';conserve(g)
 
 
-def test_opd_removed_from_catalog_and_rejected_without_substitution():
-    assert set(BOT_TYPES)==set(KINDS)
+def test_v13_student_rejected_without_substitution():
+    assert set(BOT_TYPES)==set(KINDS)|{'opd_student_v15'}
     m=HouseManager(Socket());m.add_lobby_player('a','A','human')
-    with pytest.raises(ValueError,match='temporarily unavailable'):m.add_lobby_player('b','OPD','distilled_student')
+    with pytest.raises(ValueError,match='legacy v1.3 student'):m.add_lobby_player('b','OPD','distilled_student')
     assert len(m.lobby_players)==1
     # Defensive stale-seat guard before a round is replaced or rotation advances.
     m.lobby_players['b']={'id':'b','name':'OPD','type':'distilled_student'}
@@ -85,8 +85,8 @@ def test_opd_stale_transport_selection_is_rejected(server,monkeypatch):
     room.manager.game_active=False
     before=list(room.manager.lobby_players)
     response=alice.send('add_player',name='OPD',type='distilled_student')
-    assert errors(response) and 'temporarily unavailable' in errors(response)[0]['args'][0]['message']
+    assert errors(response) and 'legacy v1.3 student' in errors(response)[0]['args'][0]['message']
     assert list(room.manager.lobby_players)==before
     html=alice.http.get('/',base_url='https://cambio.lucas-zhao.com').get_data(as_text=True)
     assert 'value="distilled_student"' not in html
-    assert 'value="rollout_baseline" selected' in html
+    assert 'value="opd_student_v15" selected' in html

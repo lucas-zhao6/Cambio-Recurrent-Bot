@@ -115,7 +115,7 @@ let ROOM_CODE, PLAYER_ID;
         targetPosition=2;target=()=>{practice=2;guide();};
       }else{
         cards[2]=cardValue('2','Diamonds',2);
-        $('instruction').textContent=say('It’s a 2! Now you know it is worth keeping. Only you saw this peek; Belief Rollout doesn’t get to see the card.','是 2！现在你知道它值得留下。只有你看到了这张牌，Belief Rollout 看不到。');
+        $('instruction').textContent=say('It’s a 2! Now you know it is worth keeping. Only you saw this peek; your opponent doesn’t get to see the card.','是 2！现在你知道它值得留下。只有你看到了这张牌，对手看不到。');
       }
       guideList([say('7 / 8: look at one of your cards.','7 / 8：看自己的一张牌。'),say('9 / 10: look at one of your opponent’s cards.','9 / 10：看对手的一张牌。'),say('J / Q: exchange the positions of any two cards.','J / Q：交换任意两张牌的位置。'),say('Black K: look at one of yours and one of theirs, then choose whether to exchange them.','黑 K：看一张自己的牌和一张对手的牌，再决定要不要交换。')]);
       cue=say('You never have to use a power. Only discarding your new draw offers one; replacing an old card does not.','技能都可以跳过。只有弃掉刚摸的牌才有技能；换掉旧牌不会触发技能。');
@@ -175,7 +175,7 @@ let ROOM_CODE, PLAYER_ID;
     setMode('connecting');
     resetControls();
     $('title').textContent = say('Dealing…', '正在发牌…');
-    $('instruction').textContent = say('You vs. Belief Rollout','你对战 Belief Rollout');
+    $('instruction').textContent = say('You vs. OPD student','你对战 OPD student');
   }
 
   function openRound() {
@@ -243,7 +243,7 @@ let ROOM_CODE, PLAYER_ID;
     PLAYER_ID = room.your_seat;
     if (!room.active && room.players.length === 1 && !adding) {
       adding = true;
-      socket.emit('add_player', {room_code:ROOM_CODE, name:'Belief Rollout', type:'rollout_baseline'});
+      socket.emit('add_player', {room_code:ROOM_CODE, name:'OPD student', type:'opd_student_v15'});
     }
   });
   socket.on('lobby_state', room => {
@@ -277,7 +277,7 @@ let ROOM_CODE, PLAYER_ID;
     if (!data.bot_error) return;
     pendingSubmission = true;
     setPlaybackBusy(true);
-    showError(say('Belief Rollout is unavailable. This table is paused.','Belief Rollout 暂时不可用，牌桌已暂停。'));
+    showError(say('OPD student is unavailable. This table is paused.','OPD student 暂时不可用，牌桌已暂停。'));
   });
   socket.on('room_closed', () => {
     ROOM_CODE = PLAYER_ID = null;

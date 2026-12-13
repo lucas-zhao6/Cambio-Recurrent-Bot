@@ -9,14 +9,14 @@ from custom_game.engine import Action, Game
 from custom_game.policies import HeuristicAgent
 from custom_game.rollout_baseline import RolloutAgent
 from custom_game.rollout import POMCPAgent
-from web.student_policy import StudentPolicy, StudentUnavailable
+from web.student_policy import BOT_TYPE as STUDENT_TYPE, StudentPolicy, StudentUnavailable
 from web.replays import ReplayRecorder
 from web.hand_slots import HandSlots
 
 # Bound CPU work across rooms while keeping every socket handler responsive.
 BOT_SLOTS = threading.BoundedSemaphore(2)
 
-BOT_TYPES = ('rollout_baseline','tree','balanced','aggressive','cautious')
+BOT_TYPES = (STUDENT_TYPE,'rollout_baseline','tree','balanced','aggressive','cautious')
 RETIRED_BOT_TYPES = ('base','smart','bayesian','bayesian_v2','rollout','disruptive')
 RETIRED_BOT_MESSAGE = ('This legacy bot type is retired for the current rules. '
                        'Choose a supported bot; no bot was substituted.')
@@ -74,7 +74,7 @@ class HouseManager:
 
     def add_lobby_player(self,player_id,name,ptype):
         if ptype in RETIRED_BOT_TYPES: raise ValueError(RETIRED_BOT_MESSAGE)
-        if ptype == 'distilled_student': raise ValueError('OPD is temporarily unavailable while it is updated for the current rules.')
+        if ptype == 'distilled_student': raise ValueError('The legacy v1.3 student is retired. Select OPD student for the current rules.')
         if ptype not in ('human',)+BOT_TYPES: raise ValueError('Unknown player type')
         if any(info['name']==name for info in self.lobby_players.values()): raise ValueError('Use a different player name')
         self.lobby_players[player_id]={'id':player_id,'name':name,'type':ptype,'wins':0}
@@ -91,7 +91,7 @@ class HouseManager:
             if any(p['type'] in RETIRED_BOT_TYPES for p in self.lobby_players.values()):
                 raise ValueError(RETIRED_BOT_MESSAGE)
             if any(p['type']=='distilled_student' for p in self.lobby_players.values()):
-                raise ValueError('OPD is temporarily unavailable. Remove its seat before dealing; no bot was substituted.')
+                raise ValueError('The legacy v1.3 student is retired. Remove its seat before dealing; no bot was substituted.')
             # Construct optional policies before replacing any completed round/lobby.
             order=[pid for pid in self._starter_queue if pid in self.lobby_players]
             order.extend(pid for pid in self.lobby_players if pid not in order)
@@ -101,7 +101,8 @@ class HouseManager:
             for i,info in enumerate(participants.values()):
                 kind=info['type']
                 if kind=='human': continue
-                policies[i]=(RolloutAgent() if kind=='rollout_baseline' else
+                policies[i]=(StudentPolicy(i,len(participants)) if kind==STUDENT_TYPE else
+                             RolloutAgent() if kind=='rollout_baseline' else
                              POMCPAgent() if kind=='tree' else
                              HeuristicAgent(kind))
             game=Game(tuple(p['name'] for p in participants.values()))
@@ -125,15 +126,8 @@ class HouseManager:
             self._started=False
             self.last_error=None
             self.replay.start()
-            self._queue_student_observations()
             if not self.human_players: self._launch()
             return {pid:f'/game/{pid}' for pid in self.human_players}
-
-    def _queue_student_observations(self):
-        if self.game.phase == 'over' or self.quick_bots: return  # No terminal frame or unused fallback memory.
-        for player, policy in self.policies.items():
-            if isinstance(policy, StudentPolicy):
-                policy.queue_observation(self.game.observation(player, include_history=False))
 
     def _slots(self):
         # A replacement Game is a new deal, including deterministic test fixtures.
@@ -156,7 +150,6 @@ class HouseManager:
             for pid,p in self.human_players.items():
                 if p == player and pid not in self.covered_players:
                     self._pending_peeks[pid]=self._peek(player, slots)
-        self._queue_student_observations()
 
     def _record_completed_round(self):
         """Credit server-scored winners once, against this round's stable seat IDs."""

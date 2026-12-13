@@ -42,8 +42,8 @@ def reviewed_ui_enabled():
     return app.config.get('CAMBIO_REVIEWED_UI', False) or os.environ.get('CAMBIO_MOBILE_PREVIEW') == '1'
 
 
-def web_bot_default(status=None):
-    return 'rollout_baseline'
+def web_bot_default():
+    return BOT_TYPES[0]
 
 
 @app.get('/')
@@ -179,7 +179,7 @@ def add_bot(data):
         if kind in RETIRED_BOT_TYPES:
             raise ValueError(RETIRED_BOT_MESSAGE)
         if kind == 'distilled_student':
-            raise ValueError('OPD is temporarily unavailable while it is updated for the current rules.')
+            raise ValueError('The legacy v1.3 student is retired. Select OPD student for the current rules.')
         if kind not in app.config.get('CAMBIO_ALLOWED_BOT_TYPES', BOT_TYPES):
             raise ValueError('Choose a bot style available in this lobby. Friends join using the room link.')
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 20: raise ValueError('Use a bot name between 1 and 20 characters.')

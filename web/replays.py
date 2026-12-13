@@ -19,7 +19,7 @@ import uuid
 import zlib
 
 from custom_game.engine import RULES_VERSION
-from web.student_policy import CHECKPOINT_SHA256
+from web.student_policy import BOT_TYPE as STUDENT_TYPE, CHECKPOINT_SHA256
 
 SCHEMA = 'cambio-replay-v1'
 ROOT = Path(__file__).resolve().parents[1]
@@ -252,7 +252,7 @@ class ReplayRecorder:
                 'schema': SCHEMA, 'rules': RULES_VERSION, 'deck': 'standard-54-v1',
                 'action_schema': 'custom-game-action-v3-public-snap-attempts',
                 'source_sha256': source_hashes(),
-                'checkpoint_sha256': CHECKPOINT_SHA256,
+                'checkpoint_sha256': CHECKPOINT_SHA256 if any(p['type'] == STUDENT_TYPE for p in self.manager.lobby_players.values()) else None,
                 'seats': [{'seat': i, 'kind': p['type']} for i,p in enumerate(self.manager.lobby_players.values())],
                 'timing': 'server-monotonic-ms; browser readiness is untrusted; draw is automatic',
                 'peek_ms': 3500, 'opening_gate':'all-humans-ready-v1', 'bot_input_history': False,

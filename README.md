@@ -1,6 +1,6 @@
 # Cambio Web
 
-Cambio is a multiplayer hidden-card game for the browser. Play with friends or add a bot to the table. The server runs a custom Python rules engine and offers heuristic, rollout, and tree-search opponents.
+Cambio is a multiplayer hidden-card game for the browser. Play with friends or add a bot to the table. The server runs a custom Python rules engine and defaults to **OPD student**. Belief Rollout, Tree Search and three heuristic styles remain available.
 
 **[Play Cambio](https://cambio.lucas-zhao.com/)** · **[Read the recurrent-policy experiment](https://www.lucas-zhao.com/blog/cambio)**
 
@@ -11,7 +11,7 @@ Cambio is a multiplayer hidden-card game for the browser. Play with friends or a
 - `distillation/`: the recurrent policy architecture and distillation loss from the research experiment.
 - `tests/`: rules, observation handling, and interface tests.
 
-The research write-up compares a frozen recurrent student with a search teacher. The live game currently offers search and heuristic bots; the research checkpoint in this repo is not a selectable live opponent.
+The research write-up compares a frozen recurrent student with a search teacher. The original v1.3 checkpoint remains offline. The live game and embedded round use a separate 173,953-parameter v1.5 model in `distillation/student-v15.npz`. The server checks its SHA-256 before accepting traffic and shares the NumPy weights across seats. Each bot gets fresh memory every round.
 
 ## Portfolio embed
 

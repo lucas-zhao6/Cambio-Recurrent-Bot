@@ -1,1 +1,1 @@
-"""Optional local student training; never imported by the live game."""
+"""Research architecture and v1.5 NumPy serving implementation."""

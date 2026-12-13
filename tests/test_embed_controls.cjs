@@ -93,7 +93,7 @@ for (const visible of [false, true]) {
     handlers.house_state({
       phase:'opening', opening_pending:true, round_id:4, opening_cards:faces,
       your_index:0, own_hand:visible ? [...faces,...cards.slice(2)] : cards,
-      opponents:[{name:'Belief Rollout', index:1, hand_size:4, cards}], keep_cards_visible:visible,
+      opponents:[{name:'OPD student', index:1, hand_size:4, cards}], keep_cards_visible:visible,
       legal:[], deck_count:46
     });
     const ready = get('prompt-buttons').children[0];
@@ -124,7 +124,7 @@ test('the embedded table uses the same playable snap targets, prompt and count a
   handlers.house_state({
     phase:'snap', round_id:4, revision:8, is_your_turn:true,
     your_name:'You', your_index:0, own_hand:cards,
-    opponents:[{name:'Belief Rollout', index:1, hand_size:4, cards}],
+    opponents:[{name:'OPD student', index:1, hand_size:4, cards}],
     snap_targets:[1,3], legal:[{kind:'snap',args:[]},{kind:'snap',args:[1]}],deck_count:43
   });
   assert.equal(get('phase-title').textContent,'Snap');
@@ -151,7 +151,7 @@ test('a direct round skips practice, keeps its seat across the guide, and ends o
   const cards=[0,1,2,3].map(position=>({position,known:false}));
   const state={
     phase:'opening',round_id:7,opening_pending:true,your_index:0,your_name:'You',
-    own_hand:cards,opponents:[{name:'Belief Rollout',index:1,hand_size:4,cards}],
+    own_hand:cards,opponents:[{name:'OPD student',index:1,hand_size:4,cards}],
     legal:[],deck_count:46
   };
   handlers.house_state(state);
@@ -181,4 +181,17 @@ test('only the portfolio can switch the tutorial to direct play',()=>{
   open('round');
   assert.equal(sent.length,1);
   assert.equal(sent[0].name,'create_room');
+});
+
+
+test('direct play and the tutorial request the v1.5 student', () => {
+  for (const direct of [false,true]) {
+    const f=fixture(direct ? '?lang=en&play=1' : '?lang=en');
+    if (!direct) finishTutorial(f);
+    f.handlers.room_joined({code:'TEST',your_seat:'seat',active:false,players:[{}]});
+    const added=f.sent.filter(e=>e.name==='add_player');
+    assert.equal(added.length,1);
+    assert.equal(added[0].data.name,'OPD student');
+    assert.equal(added[0].data.type,'opd_student_v15');
+  }
 });

@@ -33,8 +33,8 @@ window.CambioEmbedMotion = {create({card,say,caption,call,prepareHand}) {
   function clear(){held.splice(0).forEach(el=>el.remove());document.querySelectorAll('.motion-card,.motion-eye').forEach(el=>el.remove());}
   function describe(move,before,after){
     const actor=move.actor??move.slots?.[0]?.[0];
-    const who=actor===before.your_index?say('You','你'):say('Belief Rollout','Belief Rollout');
-    const cards=(move.slots||[]).map(([owner,pos])=>owner===before.your_index?say(`your card ${pos+1}`,`你的第 ${pos+1} 张牌`):say(`Belief Rollout’s card ${pos+1}`,`Belief Rollout 的第 ${pos+1} 张牌`));
+    const who=actor===before.your_index?say('You','你'):say('OPD student','OPD student');
+    const cards=(move.slots||[]).map(([owner,pos])=>owner===before.your_index?say(`your card ${pos+1}`,`你的第 ${pos+1} 张牌`):say(`OPD student’s card ${pos+1}`,`OPD student 的第 ${pos+1} 张牌`));
     const verb=(en,zh)=>say(`${who} ${en}${actor===before.your_index?'':'s'}`,`${who}${zh}`);
     switch(move.kind){
       case 'draw':return say(`${verb('draw','摸')} a card.`,`${who}摸了一张牌。`);
@@ -44,7 +44,7 @@ window.CambioEmbedMotion = {create({card,say,caption,call,prepareHand}) {
       case 'penalty':return say(`${who} receives ${move.penalties.length} face-down penalty cards.`,`${who}获得${move.penalties.length}张未看的罚牌。`);
       case 'snap':return say(`${who} ${actor===before.your_index?'snap':'snaps'} ${cards.join(', ')}.${move.penalties.length ? ` +${move.penalties.length} face-down penalty cards.` : ''}`,`${who}甩掉了${cards.join('、')}。${move.penalties.length ? `获得${move.penalties.length}张未看的罚牌。` : ''}`);
       case 'peek':return say(`${verb('peek','查看')} at ${cards.join(' and ')}.`,`${who}查看了${cards.join('和')}。`);
-      case 'call':return say(`${after.cambio_caller==='You'?'You call':'Belief Rollout calls'} Cambio. One final turn.`,`${after.cambio_caller==='You'?'你':'Belief Rollout'}喊了 Cambio，还剩最后一回合。`);
+      case 'call':return say(`${after.cambio_caller==='You'?'You call':'OPD student calls'} Cambio. One final turn.`,`${after.cambio_caller==='You'?'你':'OPD student'}喊了 Cambio，还剩最后一回合。`);
       case 'keep':return say('The selected cards stay where they are.','保留两张牌的原位置。');
       case 'skip':return say('The card power is skipped.','跳过这张牌的技能。');
       default:return say('The turn moves on.','继续下一步。');

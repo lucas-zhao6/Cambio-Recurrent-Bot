@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-PUBLIC_BOT_TYPES = ('rollout_baseline', 'tree', 'balanced', 'aggressive', 'cautious')
+from web.house_manager import BOT_TYPES as PUBLIC_BOT_TYPES
 
 
 def settings(environ=None):
@@ -30,7 +30,7 @@ def settings(environ=None):
     return dict(secret=secret, origin=origin, host=parsed.hostname, **limits)
 
 
-def configure(app, socketio, registry, *, environ=None, warm_student=False):
+def configure(app, socketio, registry, *, environ=None, warm_student=True):
     config = settings(environ)
     app.config.update(SECRET_KEY=config['secret'], SESSION_COOKIE_SECURE=True,
                       SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
@@ -53,11 +53,8 @@ def configure(app, socketio, registry, *, environ=None, warm_student=False):
         response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         return response
 
-    # OPD is offline for these rules. Normal startup must not load its checkpoint.
-    # Keep explicit opt-in warmup for offline compatibility checks only.
+    # Fail the health check before a bad checkpoint can take traffic.
     if warm_student:
         from web.student_policy import load_model
-        model = load_model()
-        if next(model.parameters()).device.type != 'cpu':
-            raise ValueError('Production student must run on CPU.')
+        load_model()
     return config

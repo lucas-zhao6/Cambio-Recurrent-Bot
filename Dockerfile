@@ -5,16 +5,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 COPY web/deploy/requirements-railway.txt /app/web/deploy/requirements-railway.txt
 RUN python -m pip install --no-cache-dir -r web/deploy/requirements-railway.txt \
-    && python -m pip install --no-cache-dir --no-deps torch==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu \
     && python -m pip check
 COPY custom_game/*.py /app/custom_game/
-COPY distillation/*.py /app/distillation/
+COPY distillation/__init__.py distillation/encoding.py distillation/inference.py distillation/student-v15.npz /app/distillation/
 COPY web/*.py /app/web/
 COPY web/templates /app/web/templates
 COPY web/static /app/web/static
 COPY web/deploy/wsgi.py web/deploy/railway_gunicorn.py web/deploy/start.py web/deploy/verify_storage.py /app/web/deploy/
-COPY benchmarks/distillation-pilot-v1/student.pt /app/benchmarks/distillation-pilot-v1/student.pt
-RUN python -c "from web.student_policy import checked_checkpoint; checked_checkpoint()" \
+RUN python -c "from web.student_policy import load_model; load_model()" \
     && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin cambio
 USER 10001:10001
 EXPOSE 8080
