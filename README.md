@@ -13,6 +13,23 @@ Cambio is a multiplayer hidden-card game for the browser. Play with friends or a
 
 The research write-up compares a frozen recurrent student with a search teacher. The live game currently offers search and heuristic bots; the research checkpoint in this repo is not a selectable live opponent.
 
+## Portfolio embed
+
+The homepage offers a five-step practice hand at `/embed`, a single private
+round at `/embed?play=1` and a link to the full game. Both entry points use
+the same private seat. The embed releases its room after the last move and
+keeps the results visible. Rematches belong to the full game.
+
+The portfolio owns the three-button launcher. The practice hand, rules and private
+room setup live in `web/static/embed`. After practice, the embed uses the same
+decision and motion code as the room page in `web/static/js` (`house.js`,
+`house-playback.js`, `card-preview.js` and `table-preview.js`). Keep gameplay
+changes there so both surfaces stay in sync.
+
+The rules dialog leaves the current hand in place, including the opening peek.
+Use the current round’s `keep_cards_visible` value when describing peeks.
+Run `python -m pytest tests/test_embed.py -q` in the game runtime before release.
+
 ## Running the server
 
 The root `Dockerfile` builds the runtime. The production entry point expects an HTTPS origin (`CAMBIO_PUBLIC_ORIGIN`) and a locally generated `CAMBIO_SECRET_KEY` of at least 32 characters supplied through the environment. Set up TLS in front of the container. Keep a single application worker and replica: rooms live in memory and reset on restart.

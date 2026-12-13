@@ -2,6 +2,7 @@
 (function(root) {
     function wins(value) {
         const count = Number.isSafeInteger(value) && value >= 0 ? value : 0;
+        if (document.documentElement?.lang === 'zh') return count + ' 胜';
         return `${count} ${count === 1 ? 'win' : 'wins'}`;
     }
     function label(name, count) {

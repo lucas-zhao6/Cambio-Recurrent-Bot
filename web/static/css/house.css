@@ -48,9 +48,6 @@
 .card-back .card-eye { color:#e9d6a4; }
 .card:disabled { opacity:1; filter:none; transform:none; cursor:default; }
 .card:disabled:hover { filter:none; transform:none; }
-.card-clickable { animation:none !important; box-shadow:0 0 0 2px #e6c47d99,0 3px 8px #071f2833 !important; cursor:pointer; }
-.card-clickable:hover { transform:translateY(-3px) !important; box-shadow:0 0 0 3px var(--gold),0 6px 12px #071f2840 !important; filter:none; }
-.card-selected { transform:translateY(-3px) !important; box-shadow:0 0 0 3px #f6d58a,0 0 0 6px #f6d58a30 !important; }
 button:focus-visible,summary:focus-visible { outline:3px solid #b68739; outline-offset:4px; }
 .discard-card.empty { background:#ffffff03; border:1px dashed #99b4a377; }
 .empty-label { color:#b6c9bb; font:11px ui-sans-serif,sans-serif; }
@@ -135,16 +132,7 @@ button:disabled { opacity:.45; }
     .table-sidebar .log-title,.table-sidebar .log-help { flex-shrink:0; }
     .table-sidebar .game-log { flex:1; min-height:0; max-height:none; overflow-y:auto; }
 }
-/* Card travel is sequenced in the browser for human and bot moves alike. */
-.motion-card { position:fixed; z-index:150; pointer-events:none; margin:0; transform-origin:top left; box-shadow:0 10px 26px #061d2855; }
-.motion-source { visibility:hidden; }
-.motion-target { box-shadow:0 0 0 3px var(--gold),0 0 24px #e6c47d70 !important; }
-.motion-eye { position:absolute; inset:0; display:grid; place-items:center; border-radius:inherit; background:#194b40e8; color:var(--gold); }
-.motion-eye svg { width:30px; height:30px; }
 .move-caption { position:absolute; z-index:20; bottom:10px; left:12px; right:12px; padding:9px 12px; border-radius:9px; background:#fff8e9f5; color:#203a34; box-shadow:0 3px 14px #09251c22; font-size:11px; line-height:1.5; text-align:center; pointer-events:none; }
-.is-playing { cursor:progress; }
-.motion-cambio { box-shadow:0 0 0 3px var(--gold),0 8px 30px #dcb65b66; }
-@media(prefers-reduced-motion:reduce) { .motion-card { transform:none !important; } }
 /* Reserve caption space so moving cards and their position labels stay visible. */
 .play-table { padding-bottom:58px; }
 .room-toolbar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin:-4px 0 12px; font-size:12px; }
@@ -221,13 +209,11 @@ button.btn-end-table { background:#f5e5df; color:#863f32; border:1px solid #bf81
 .opp-hand-grid.scrolling-hand { max-height:150px; }
 .scrolling-hand:focus-visible { outline:2px solid var(--gold); outline-offset:3px; }
 
-.motion-card.snap-miss { outline:4px solid #c64c42; box-shadow:0 0 24px rgba(198,76,66,.65); }
 .hand-grid.wide-hand { grid-template-columns:repeat(3,74px); }
 .opp-hand-grid.wide-hand { grid-template-columns:repeat(3,50px); }
 .hand-grid.scrolling-hand { max-height:242px; }
 .opp-hand-grid.scrolling-hand { max-height:170px; }
 
 /* In-hand slides retain their old position badge until landing. */
-.hand-slide { transition:none!important; animation:none!important; transform:none!important; visibility:visible; }
 
 .inline-table-preview .motion-source.hand-slide-target .card-pos-label { visibility:hidden; }

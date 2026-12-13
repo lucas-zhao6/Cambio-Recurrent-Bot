@@ -1,4 +1,4 @@
-/* Local opt-in prototype only. Reuses authorized action/chat DOM and handlers. */
+/* Shared hand layout, draw landing, and movement for both table shells. */
 (() => {
     const $ = id => document.getElementById(id);
     document.body.classList.add('inline-table-preview');
@@ -6,132 +6,149 @@
     const prompt=$('prompt-area'), hand=document.querySelector('.your-section'), chat=$('table-chat');
     const zone=document.createElement('div');zone.className='player-zone';zone.setAttribute('aria-label','Your hand and current move');
     table.insertBefore(zone,hand);zone.append(hand,prompt);
-    sidebar.prepend(chat);
-    const rail=$('opponents-area');rail.tabIndex=0;rail.setAttribute('aria-label','Opponents. Scroll horizontally to see more seats.');
-    const railHint=document.createElement('p');railHint.className='opponent-rail-hint';railHint.textContent='Swipe sideways for more players';rail.after(railHint);
-    const followButton=document.createElement('button');followButton.type='button';followButton.className='follow-play';followButton.textContent='Follow play';followButton.hidden=true;railHint.append(followButton);
-    const connection=document.createElement('span');connection.id='compact-connection';document.querySelector('.game-title').append(connection);
-    const notice=document.createElement('button');notice.id='mobile-notice';notice.hidden=true;notice.type='button';
-    document.querySelector('.game-header').after(notice);
-    const storage=document.createElement('div');storage.hidden=true;document.body.append(storage);
-    const info=document.createElement('section');info.className='mobile-table-info';storage.append(info);
-    const dialog=document.createElement('dialog');dialog.id='mobile-sheet';dialog.setAttribute('aria-labelledby','mobile-sheet-title');
-    // Give the dialog a reading start point instead of auto-focusing its close button.
-    // Tab still reaches the close button with the shared :focus-visible keyboard ring.
-    dialog.innerHTML='<header><h2 id="mobile-sheet-title" tabindex="-1" autofocus></h2><button type="button" aria-label="Close panel">✕</button></header><div class="mobile-sheet-content"></div>';
-    document.body.append(dialog);
-    const footer=document.createElement('nav');footer.className='mobile-table-nav';footer.setAttribute('aria-label','Table tools');
-    const buttons={};
-    for(const [name,label] of [['table','Table'],['activity','Activity'],['rules','Rules']]) {
-        const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.panel=name;
-        button.setAttribute('aria-haspopup','dialog');footer.append(button);buttons[name]=button;
-    }
-    document.querySelector('.game-container').append(footer);
-    const chatClose=document.createElement('button');chatClose.id='mobile-chat-close';chatClose.type='button';chatClose.textContent='✕';chatClose.setAttribute('aria-label','Close table chat');
-    document.querySelector('.chat-heading').append(chatClose);
-    const backdrop=document.createElement('button');backdrop.id='mobile-chat-backdrop';backdrop.type='button';backdrop.setAttribute('aria-label','Close table chat');backdrop.tabIndex=-1;document.body.append(backdrop);
-    const nodes=[document.querySelector('.room-toolbar'),$('presence'),document.querySelector('.recovery-policy'),$('recovery-panel'),document.querySelector('.rules-summary'),document.querySelector('.log-section')];
-    const markers=new Map(nodes.map(node=>{const marker=document.createComment('preview original location');node.before(marker);return [node,marker];}));
-    const rules=document.querySelector('.rules-summary'), log=document.querySelector('.log-section');
-    const policy=document.querySelector('.recovery-policy');
-    // Native exclusive details plus event fallback for browsers without name support.
-    for(const detail of [rules,policy]){
-        detail.name='table-reference';
-        const closeOther=()=>{for(const other of [rules,policy])if(other!==detail)other.open=false;};
-        detail.querySelector('summary').addEventListener('click',()=>{if(!detail.open)closeOther();});
-        detail.addEventListener('toggle',()=>{if(detail.open)closeOther();});
-    }
-    const references=document.createElement('div');references.className='table-references';document.querySelector('.game-layout').append(references);
-    // Preserve the real composer and all its authenticated handlers.
-    const composer=document.createElement('div');composer.className='chat-composer';$('chat-input').before(composer);composer.append($('chat-input'),$('chat-send'));
-    $('chat-send').setAttribute('aria-label','Send message');
-    document.querySelector('.chat-heading strong').textContent='Table chat';
-    document.querySelector('.chat-heading > span').textContent='Humans only';
-    const chatStatus=()=>{$('chat-status').classList.toggle('quiet-status',/^(Sent|Connected ·)/.test($('chat-status').textContent));};
-    new MutationObserver(chatStatus).observe($('chat-status'),{childList:true,subtree:true,characterData:true});chatStatus();
-    // Desktop chat is persistent; Escape must not close a panel whose toggle is hidden.
-    $('chat-input').addEventListener('keydown',event=>{if(!mobile&&event.key==='Escape'){event.stopImmediatePropagation();$('chat-input').blur();}},true);
-    renderPresence=()=>{
-        $('presence').replaceChildren(...connectedPlayers.map(player=>{
-            const chip=document.createElement('span');chip.className='participant-chip';
-            const status=coveredSeats.has(player.id)?'Covered':player.type!=='human'?'Bot':player.connected?'Online':'Reconnecting';
-            chip.dataset.status=status.toLowerCase();
-            const name=CambioPlayers.label(player.name,player.wins);
-            const badge=document.createElement('span');badge.textContent=` · ${status}`;chip.append(name,badge);return chip;
-        }));
-    };
-    const media=matchMedia('(max-width:679px)');let mobile=false, sheetContent=null;
-    // Results cover the whole table; preserve chat history/drafts underneath.
-    const results=$('game-over');
-    const syncResults=()=>{
-        const open=!results.classList.contains('hidden');
-        const chatFocused=chat.contains(document.activeElement);
-        chat.inert=open;
-        if(open){
-            closeSheet();
-            if(chatFocused){
-                const panel=results.querySelector('.game-over-panel');panel.tabIndex=-1;panel.focus({preventScroll:true});
+    const rail=$('opponents-area');
+    let mobile=false;
+    const roomTools=embeddedTable ? null : mountRoomTools();
+    function mountRoomTools(){
+        sidebar.prepend(chat);
+        rail.tabIndex=0;rail.setAttribute('aria-label','Opponents. Scroll horizontally to see more seats.');
+        const railHint=document.createElement('p');railHint.className='opponent-rail-hint';railHint.textContent='Swipe sideways for more players';rail.after(railHint);
+        const followButton=document.createElement('button');followButton.type='button';followButton.className='follow-play';followButton.textContent='Follow play';followButton.hidden=true;railHint.append(followButton);
+        const connection=document.createElement('span');connection.id='compact-connection';document.querySelector('.game-title').append(connection);
+        const notice=document.createElement('button');notice.id='mobile-notice';notice.hidden=true;notice.type='button';
+        document.querySelector('.game-header').after(notice);
+        const storage=document.createElement('div');storage.hidden=true;document.body.append(storage);
+        const info=document.createElement('section');info.className='mobile-table-info';storage.append(info);
+        const dialog=document.createElement('dialog');dialog.id='mobile-sheet';dialog.setAttribute('aria-labelledby','mobile-sheet-title');
+        // Give the dialog a reading start point instead of auto-focusing its close button.
+        // Tab still reaches the close button with the shared :focus-visible keyboard ring.
+        dialog.innerHTML='<header><h2 id="mobile-sheet-title" tabindex="-1" autofocus></h2><button type="button" aria-label="Close panel">✕</button></header><div class="mobile-sheet-content"></div>';
+        document.body.append(dialog);
+        const footer=document.createElement('nav');footer.className='mobile-table-nav';footer.setAttribute('aria-label','Table tools');
+        const buttons={};
+        for(const [name,label] of [['table','Table'],['activity','Activity'],['rules','Rules']]) {
+            const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.panel=name;
+            button.setAttribute('aria-haspopup','dialog');footer.append(button);buttons[name]=button;
+        }
+        document.querySelector('.game-container').append(footer);
+        const chatClose=document.createElement('button');chatClose.id='mobile-chat-close';chatClose.type='button';chatClose.textContent='✕';chatClose.setAttribute('aria-label','Close table chat');
+        document.querySelector('.chat-heading').append(chatClose);
+        const backdrop=document.createElement('button');backdrop.id='mobile-chat-backdrop';backdrop.type='button';backdrop.setAttribute('aria-label','Close table chat');backdrop.tabIndex=-1;document.body.append(backdrop);
+        const nodes=[document.querySelector('.room-toolbar'),$('presence'),document.querySelector('.recovery-policy'),$('recovery-panel'),document.querySelector('.rules-summary'),document.querySelector('.log-section')];
+        const markers=new Map(nodes.map(node=>{const marker=document.createComment('preview original location');node.before(marker);return [node,marker];}));
+        const rules=document.querySelector('.rules-summary'), log=document.querySelector('.log-section');
+        const policy=document.querySelector('.recovery-policy');
+        // Native exclusive details plus event fallback for browsers without name support.
+        for(const detail of [rules,policy]){
+            detail.name='table-reference';
+            const closeOther=()=>{for(const other of [rules,policy])if(other!==detail)other.open=false;};
+            detail.querySelector('summary').addEventListener('click',()=>{if(!detail.open)closeOther();});
+            detail.addEventListener('toggle',()=>{if(detail.open)closeOther();});
+        }
+        const references=document.createElement('div');references.className='table-references';document.querySelector('.game-layout').append(references);
+        // Preserve the real composer and all its authenticated handlers.
+        const composer=document.createElement('div');composer.className='chat-composer';$('chat-input').before(composer);composer.append($('chat-input'),$('chat-send'));
+        $('chat-send').setAttribute('aria-label','Send message');
+        document.querySelector('.chat-heading strong').textContent='Table chat';
+        document.querySelector('.chat-heading > span').textContent='Humans only';
+        const chatStatus=()=>{$('chat-status').classList.toggle('quiet-status',/^(Sent|Connected ·)/.test($('chat-status').textContent));};
+        new MutationObserver(chatStatus).observe($('chat-status'),{childList:true,subtree:true,characterData:true});chatStatus();
+        // Desktop chat is persistent; Escape must not close a panel whose toggle is hidden.
+        $('chat-input').addEventListener('keydown',event=>{if(!mobile&&event.key==='Escape'){event.stopImmediatePropagation();$('chat-input').blur();}},true);
+        renderPresence=()=>{
+            $('presence').replaceChildren(...connectedPlayers.map(player=>{
+                const chip=document.createElement('span');chip.className='participant-chip';
+                const status=coveredSeats.has(player.id)?'Covered':player.type!=='human'?'Bot':player.connected?'Online':'Reconnecting';
+                chip.dataset.status=status.toLowerCase();
+                const name=CambioPlayers.label(player.name,player.wins);
+                const badge=document.createElement('span');badge.textContent=` · ${status}`;chip.append(name,badge);return chip;
+            }));
+        };
+        const media=matchMedia('(max-width:679px)');let sheetContent=null;
+        // Results cover the whole table; preserve chat history/drafts underneath.
+        const results=$('game-over');
+        const syncResults=()=>{
+            const open=!results.classList.contains('hidden');
+            const chatFocused=chat.contains(document.activeElement);
+            chat.inert=open;
+            if(open){
+                closeSheet();
+                if(chatFocused){
+                    const panel=results.querySelector('.game-over-panel');panel.tabIndex=-1;panel.focus({preventScroll:true});
+                }
             }
+        };
+        new MutationObserver(syncResults).observe(results,{attributes:true,attributeFilter:['class']});syncResults();
+        function restoreSheetContent(){
+            if(!sheetContent)return;
+            // Mobile Rules opens the shared details element. Dismiss that state too,
+            // or a later desktop resize restores an overlay over the game controls.
+            if(sheetContent===rules)rules.open=false;
+            storage.append(sheetContent);sheetContent=null;
         }
-    };
-    new MutationObserver(syncResults).observe(results,{attributes:true,attributeFilter:['class']});syncResults();
-    function restoreSheetContent(){
-        if(!sheetContent)return;
-        // Mobile Rules opens the shared details element. Dismiss that state too,
-        // or a later desktop resize restores an overlay over the game controls.
-        if(sheetContent===rules)rules.open=false;
-        storage.append(sheetContent);sheetContent=null;
-    }
-    function closeSheet(){if(dialog.open)dialog.close();restoreSheetContent();}
-    function openSheet(kind){
-        closeChat();closeSheet();
-        sheetContent=kind==='table'?info:kind==='activity'?log:rules;
-        $('mobile-sheet-title').textContent=kind==='table'?'At this table':kind==='activity'?'Table activity':'House rules';
-        if(kind==='rules')rules.open=true;
-        dialog.querySelector('.mobile-sheet-content').append(sheetContent);dialog.showModal();
-    }
-    dialog.querySelector('button').onclick=closeSheet;
-    dialog.addEventListener('close',()=>{if(!dialog.open)restoreSheetContent();});
-    dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientY<r.top || event.clientY>r.bottom || event.clientX<r.left || event.clientX>r.right)closeSheet();}});
-    for(const key of Object.keys(buttons))buttons[key].onclick=()=>openSheet(key);
-    notice.onclick=()=>openSheet('table');
-    function closeChat(){
-        if(!mobile)return;
-        $('chat-panel').hidden=true;$('chat-toggle').setAttribute('aria-expanded','false');$('chat-messages').setAttribute('aria-live','off');
-        if(document.activeElement===$('chat-input'))$('chat-input').blur();
-    }
-    chatClose.onclick=()=>{closeChat();$('chat-toggle').focus({preventScroll:true});};backdrop.onclick=closeChat;
-    new MutationObserver(()=>{
-        document.body.classList.toggle('mobile-chat-open',mobile&&!$('chat-panel').hidden);
-        if(mobile&&!$('chat-panel').hidden)closeSheet();
-        updateViewport();
-    }).observe($('chat-panel'),{attributes:true,attributeFilter:['hidden']});
-    function updateViewport(){
-        const viewport=window.visualViewport;
-        document.documentElement.style.setProperty('--play-viewport-height',`${viewport?.height || innerHeight}px`);
-        document.documentElement.style.setProperty('--play-viewport-top',`${viewport?.offsetTop || 0}px`);
-        document.body.classList.toggle('short-play-viewport',mobile&&(viewport?.height || innerHeight)<610);
-        document.body.classList.toggle('tight-play-viewport',mobile&&(viewport?.height || innerHeight)<510);
-        document.body.classList.toggle('keyboard-play-viewport',mobile&&(viewport?.height || innerHeight)<450);
-    }
-    function setMode(){
-        const focused=document.activeElement;const wasOpen=!$('chat-panel').hidden;
-        if(rules.open&&policy.open)policy.open=false;
-        closeSheet();mobile=media.matches;document.body.classList.toggle('mobile-table-preview',mobile);
-        if(mobile){
-            nodes.slice(0,4).forEach(node=>info.append(node));info.append(document.getElementById('card-visibility-control'));storage.append(rules,log);
-            document.body.append(chat);footer.append($('chat-toggle'));
-            $('chat-panel').hidden=focused!==$('chat-input');
-        }else{
-            nodes.forEach(node=>markers.get(node).after(node));sidebar.prepend(chat);chat.prepend($('chat-toggle'));
-            references.append(rules,document.querySelector('.recovery-policy'),document.getElementById('card-visibility-control'));
-            $('chat-panel').hidden=false;
+        function closeSheet(){if(dialog.open)dialog.close();restoreSheetContent();}
+        function openSheet(kind){
+            closeChat();closeSheet();
+            sheetContent=kind==='table'?info:kind==='activity'?log:rules;
+            $('mobile-sheet-title').textContent=kind==='table'?'At this table':kind==='activity'?'Table activity':'House rules';
+            if(kind==='rules')rules.open=true;
+            dialog.querySelector('.mobile-sheet-content').append(sheetContent);dialog.showModal();
         }
-        $('chat-toggle').setAttribute('aria-expanded',String(!$('chat-panel').hidden));
-        $('chat-messages').setAttribute('aria-live',!$('chat-panel').hidden?'polite':'off');
-        if(focused===$('chat-input')&&wasOpen)requestAnimationFrame(()=>focused.focus({preventScroll:true}));
-        updateViewport();sync();
+        dialog.querySelector('button').onclick=closeSheet;
+        dialog.addEventListener('close',()=>{if(!dialog.open)restoreSheetContent();});
+        dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientY<r.top || event.clientY>r.bottom || event.clientX<r.left || event.clientX>r.right)closeSheet();}});
+        for(const key of Object.keys(buttons))buttons[key].onclick=()=>openSheet(key);
+        notice.onclick=()=>openSheet('table');
+        function closeChat(){
+            if(!mobile)return;
+            $('chat-panel').hidden=true;$('chat-toggle').setAttribute('aria-expanded','false');$('chat-messages').setAttribute('aria-live','off');
+            if(document.activeElement===$('chat-input'))$('chat-input').blur();
+        }
+        chatClose.onclick=()=>{closeChat();$('chat-toggle').focus({preventScroll:true});};backdrop.onclick=closeChat;
+        new MutationObserver(()=>{
+            document.body.classList.toggle('mobile-chat-open',mobile&&!$('chat-panel').hidden);
+            if(mobile&&!$('chat-panel').hidden)closeSheet();
+            updateViewport();
+        }).observe($('chat-panel'),{attributes:true,attributeFilter:['hidden']});
+        function updateViewport(){
+            const viewport=window.visualViewport;
+            document.documentElement.style.setProperty('--play-viewport-height',`${viewport?.height || innerHeight}px`);
+            document.documentElement.style.setProperty('--play-viewport-top',`${viewport?.offsetTop || 0}px`);
+            document.body.classList.toggle('short-play-viewport',mobile&&(viewport?.height || innerHeight)<610);
+            document.body.classList.toggle('tight-play-viewport',mobile&&(viewport?.height || innerHeight)<510);
+            document.body.classList.toggle('keyboard-play-viewport',mobile&&(viewport?.height || innerHeight)<450);
+        }
+        function setMode(){
+            const focused=document.activeElement;const wasOpen=!$('chat-panel').hidden;
+            if(rules.open&&policy.open)policy.open=false;
+            closeSheet();mobile=media.matches;document.body.classList.toggle('mobile-table-preview',mobile);
+            if(mobile){
+                nodes.slice(0,4).forEach(node=>info.append(node));info.append(document.getElementById('card-visibility-control'));storage.append(rules,log);
+                document.body.append(chat);footer.append($('chat-toggle'));
+                $('chat-panel').hidden=focused!==$('chat-input');
+            }else{
+                nodes.forEach(node=>markers.get(node).after(node));sidebar.prepend(chat);chat.prepend($('chat-toggle'));
+                references.append(rules,document.querySelector('.recovery-policy'),document.getElementById('card-visibility-control'));
+                $('chat-panel').hidden=false;
+            }
+            $('chat-toggle').setAttribute('aria-expanded',String(!$('chat-panel').hidden));
+            $('chat-messages').setAttribute('aria-live',!$('chat-panel').hidden?'polite':'off');
+            if(focused===$('chat-input')&&wasOpen)requestAnimationFrame(()=>focused.focus({preventScroll:true}));
+            updateViewport();sync();
+        }
+        function syncRoom(){
+            connection.textContent=socket.connected?'Live':'Offline';connection.classList.toggle('offline',!socket.connected);
+            railHint.hidden=!mobile||rail.scrollWidth<=rail.clientWidth+2;
+            rail.setAttribute('aria-label',mobile?'Opponents. Swipe horizontally between complete player areas.':'Opponents');
+            notice.hidden=!mobile || !(recoveryState?.bot_error || recoveryState?.disconnected?.length);
+            notice.textContent=recoveryState?.bot_error?'Bot paused · Table options':recoveryState?.disconnected?.length?'Player offline · Table options':'';
+            buttons.table.setAttribute('aria-label',`Table ${ROOM_CODE}, players and connection options`);
+            followButton.hidden=following||!mobile||rail.scrollWidth<=rail.clientWidth+2;
+            railHint.classList.toggle('is-paused',!following);
+        }
+        return {syncRoom, followButton, updateViewport, media, setMode};
     }
+
     // Headers follow occupied columns only; the hand's reserved grid never moves.
     const headerSpans=new Map();
     let headerRound=null;
@@ -193,7 +210,6 @@
     }
     function sync(){
         const state=currentState;
-        connection.textContent=socket.connected?'Live':'Offline';connection.classList.toggle('offline',!socket.connected);
         if(state){
             document.body.dataset.playPhase=state.phase;
             const ownCount=Number($('your-hand').dataset.capacity)||4;
@@ -209,13 +225,7 @@
         }
         alignHeaders();
         alignIdleHand();
-        railHint.hidden=!mobile||rail.scrollWidth<=rail.clientWidth+2;
-        rail.setAttribute('aria-label',mobile?'Opponents. Swipe horizontally between complete player areas.':'Opponents');
-        notice.hidden=!mobile || !(recoveryState?.bot_error || recoveryState?.disconnected?.length);
-        notice.textContent=recoveryState?.bot_error?'Bot paused · Table options':recoveryState?.disconnected?.length?'Player offline · Table options':'';
-        buttons.table.setAttribute('aria-label',`Table ${ROOM_CODE}, players and connection options`);
-        followButton.hidden=following||!mobile||rail.scrollWidth<=rail.clientWidth+2;
-        railHint.classList.toggle('is-paused',!following);
+        roomTools?.syncRoom();
     }
     let actionable=false, following=true, followEpoch=0, displayedOwners=[], handSettles=Promise.resolve(), layoutOpen=null, layoutEpoch=0;
     const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -271,7 +281,7 @@
         });
         // Leave snap disabled: restoring it can move a manually selected viewport.
     }
-    followButton.onclick=()=>{following=true;sync();followOwners(displayedOwners);};
+    if(roomTools)roomTools.followButton.onclick=()=>{following=true;sync();followOwners(displayedOwners);};
     const originalDecision=renderDecision;
     renderDecision=state=>{originalDecision(state);setActionable(state);};
     const originalBusy=setPlaybackBusy;
@@ -280,8 +290,8 @@
     animateMove=async(before,after,signal)=>{
         const move=CambioPlayback.describeMove(before,after);
         const actor=Number.isInteger(move.actor)?move.actor:[{index:before.your_index,name:before.your_name},...before.opponents].find(p=>p.name===before.current_player)?.index;
-        $('move-caption').textContent=move.caption;$('move-caption').classList.remove('hidden');
-        $('turn-indicator').textContent='Playing move…';
+        $('move-caption').textContent=moveCaption(move,before,after);$('move-caption').classList.remove('hidden');
+        $('turn-indicator').textContent=tableText('Playing move…','出牌中…');
         const ownDraw=move.kind==='draw'&&move.actor===before.your_index&&after.phase==='action';
         if(ownDraw){
             // Lay out the next authorized draw invisibly before measuring its landing
@@ -317,6 +327,11 @@
         sync();requestAnimationFrame(sync);
     };
     socket.on('connect',()=>{followEpoch++;displayedOwners=[];sync();});socket.on('disconnect',()=>{followEpoch++;setActionable(currentState,false);sync();});socket.on('recovery_state',()=>requestAnimationFrame(sync));
+    if(embeddedTable){
+        window.addEventListener('resize',sync);
+        return;
+    }
+    const {media,setMode,updateViewport}=roomTools;
     media.addEventListener('change',setMode);window.addEventListener('resize',()=>{updateViewport();sync();});
     window.visualViewport?.addEventListener('resize',updateViewport);window.visualViewport?.addEventListener('scroll',updateViewport);
     setMode();renderPresence();setActionable(currentState);

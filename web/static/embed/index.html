@@ -1,1 +1,98 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/embed-assets/table.css"><link rel="stylesheet" href="/embed-assets/card-face.css"><title>Cambio · Belief Rollout</title><link rel="icon" href="/static/arcade/deck/joker.webp" type="image/webp"><meta name="theme-color" content="#102a2b"><link rel="stylesheet" href="/static/css/arcade.css"><link rel="stylesheet" href="/static/css/arcade-embed.css"><script src="/static/arcade/deck.js"></script></head><body class="embed-arcade"><main id="widget"><div id="call-notice" class="call-notice" role="status" hidden><strong id="call-notice-title"></strong><span id="call-notice-detail"></span></div><section class="table" aria-label="Cambio table"><div class="seat-label" id="opponent-label">Belief Rollout</div><div class="hand" id="opponent"></div><div class="piles"><div><div id="deck"></div><small id="deck-label"></small></div><div><div id="discard"></div><small id="discard-label"></small></div><div id="held-wrap" hidden><div id="held"></div><small id="held-label"></small></div></div><div class="hand" id="hand"></div><div class="seat-label" id="you-label"></div></section><section class="controls"><div class="eyebrow" id="step"></div><h1 id="title" tabindex="-1"></h1><p id="instruction" aria-live="polite"></p><div id="guide-extra"></div><div id="actions"></div><p class="status" id="status" role="status"></p><p class="error" id="error" role="alert"></p><button class="text-button" id="help" hidden></button></section></main><script src="/static/vendor/socket.io.min.js"></script><script src="/embed-assets/playback.js"></script><script src="/embed-assets/motion.js"></script><script src="/embed-assets/card-face.js"></script><script src="/embed-assets/table.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cambio</title>
+  <link rel="icon" href="/static/arcade/deck/joker.webp" type="image/webp">
+  <meta name="theme-color" content="#102a2b">
+  <link rel="stylesheet" href="/static/css/arcade.css">
+  <link rel="stylesheet" href="/static/css/arcade-table.css">
+  <link rel="stylesheet" href="/embed-assets/table.css">
+  <link rel="stylesheet" href="/static/css/arcade-embed.css">
+  <script src="/static/arcade/deck.js"></script>
+  <script src="/static/js/player-label.js"></script>
+</head>
+<body class="game-body embed-arcade">
+  <main id="widget">
+    <section id="live-table" class="play-table" aria-label="Cambio" hidden>
+      <header class="table-heading">
+        <span id="turn-indicator" class="turn-indicator waiting"></span>
+        <button type="button" id="help" aria-haspopup="dialog" aria-controls="rules"></button>
+      </header>
+      <div id="table-error" class="error" role="alert"></div>
+      <div id="cambio-banner" class="call-notice cambio-banner hidden" role="status"></div>
+      <div id="opponents-area" class="opponents-area"></div>
+      <div class="piles table-center">
+        <div>
+          <div class="card card-back deck-card"><span id="deck-count"></span></div>
+          <small class="pile-label"><span id="game-deck-label">Deck</span></small>
+        </div>
+        <div>
+          <div class="card discard-card empty" id="discard-pile"></div>
+          <small class="pile-label" id="game-discard-label">Discard</small>
+        </div>
+      </div>
+      <div class="your-section">
+        <div class="your-label" id="hand-label"></div>
+        <div class="hand-grid" id="your-hand"></div>
+      </div>
+      <section id="prompt-area" class="controls prompt-area hidden">
+        <h1 id="phase-title" class="phase-title"></h1>
+        <div class="prompt-text" id="prompt-text" aria-live="polite"></div>
+        <div class="prompt-buttons" id="prompt-buttons"></div>
+      </section>
+      <div id="move-caption" class="move-caption hidden" role="status"></div>
+      <section id="game-over" class="hidden" aria-live="polite">
+        <h2 id="round-title" class="phase-title">Round results</h2>
+        <div id="game-over-results"></div>
+        <div class="go-buttons">
+          <a class="btn btn-primary" id="full-game" href="https://cambio.lucas-zhao.com/" target="_blank" rel="noopener noreferrer">Play full game ↗</a>
+        </div>
+      </section>
+    </section>
+    <section id="practice" class="table play-table" aria-label="Cambio">
+      <header class="table-heading">
+        <span id="step" class="turn-indicator"></span>
+      </header>
+      <div class="opponent seat">
+        <div class="seat-label opponent-name" id="opponent-label"></div>
+        <div class="hand" id="opponent"></div>
+      </div>
+      <div class="piles table-center">
+        <div><div id="deck"></div><small class="pile-label" id="deck-label"></small></div>
+        <div><div id="discard"></div><small class="pile-label" id="discard-label"></small></div>
+      </div>
+      <div class="player-zone">
+        <div class="seat">
+          <div class="seat-label your-label" id="you-label"></div>
+          <div class="hand" id="hand"></div>
+        </div>
+        <section class="controls">
+          <h1 class="phase-title" id="title" tabindex="-1"></h1>
+          <div class="decision">
+            <div id="held-wrap" hidden><div id="held"></div><small id="held-label"></small></div>
+            <p class="prompt-text" id="instruction" aria-live="polite"></p>
+          </div>
+          <div id="guide-extra"></div>
+          <div class="prompt-buttons" id="actions"></div>
+          <p class="status" id="status" role="status"></p>
+          <p class="error" id="error" role="alert"></p>
+        </section>
+      </div>
+    </section>
+    <dialog id="rules" aria-labelledby="rules-title">
+      <h2 id="rules-title"></h2>
+      <dl id="rules-body" tabindex="0"></dl>
+      <form method="dialog"><button id="rules-close" class="btn btn-primary"></button></form>
+    </dialog>
+  </main>
+  <script src="/static/vendor/socket.io.min.js"></script>
+  <script src="/static/js/house-playback.js"></script>
+  <script src="/static/js/house.js"></script>
+  <script src="/static/js/card-preview.js"></script>
+  <script src="/static/js/table-preview.js"></script>
+  <script src="/embed-assets/card-face.js"></script>
+  <script src="/embed-assets/table.js"></script>
+</body>
+</html>

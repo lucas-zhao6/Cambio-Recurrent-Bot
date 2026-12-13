@@ -37,6 +37,22 @@ def test_embed_assets(asset):
     assert app.test_client().get('/embed-assets/' + asset, base_url=BASE).status_code == 200
 
 
+def test_tutorial_and_room_share_the_gameplay_client():
+    html = app.test_client().get('/embed', base_url=BASE).get_data(as_text=True)
+    for name in ('house-playback', 'house', 'card-preview', 'table-preview'):
+        assert html.count(f'src="/static/js/{name}.js"') == 1
+    assert '/embed-assets/motion.js' not in html
+    assert '/embed-assets/playback.js' not in html
+
+
+def test_embedded_scoreboard_links_to_the_full_game_without_a_rematch():
+    html = app.test_client().get('/embed?play=1', base_url=BASE).get_data(as_text=True)
+    scoreboard = html.split('id="game-over"', 1)[1].split('</section>', 1)[0]
+    assert '<button' not in scoreboard
+    assert scoreboard.count('<a ') == 1
+    assert 'href="https://cambio.lucas-zhao.com/"' in scoreboard
+
+
 def test_other_origins_cannot_use_game_transport():
     for origin in ['https://evil.example', 'https://lucas-zhao.com']:
         result = app.test_client().get('/socket.io/?EIO=4&transport=polling', base_url=BASE,

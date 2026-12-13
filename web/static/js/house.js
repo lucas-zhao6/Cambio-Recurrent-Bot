@@ -1,4 +1,7 @@
-const socket = io();
+// Both table shells use the same hand renderer, decisions and playback.
+// The practice hand connects only when the visitor starts a real round.
+const embeddedTable = document.body.classList.contains('embed-arcade');
+const socket = embeddedTable ? io({autoConnect:false}) : io();
 let currentState = null;
 let roomHost = false;
 let connectedPlayers = [];
@@ -10,115 +13,134 @@ let pendingSubmission = false;
 let lastReplayPresentation = null;
 let lastAutoDraw = null;
 let playback = null;
-let bufferedStates = [];
-let playbackFailed = false;
-const playbackScript = document.createElement('script');
-playbackScript.src = '/static/js/house-playback.js';
-playbackScript.onload = () => {
-    playback = new CambioPlayback.Playback({present:presentState, animate:animateMove, busy:setPlaybackBusy});
-    bufferedStates.forEach(state => playback.receive(state));
-    bufferedStates = [];
-};
-playbackScript.onerror = () => {
-    playbackFailed = true;
-    bufferedStates.forEach(presentFallback);
-    bufferedStates = [];
-};
-document.head.appendChild(playbackScript);
+if (!embeddedTable) startRoomTable();
 
-mountTableLayout();
+function startRoomTable() {
+    let bufferedStates = [];
+    let playbackFailed = false;
+    const playbackScript = document.createElement('script');
+    playbackScript.src = '/static/js/house-playback.js';
+    playbackScript.onload = () => {
+        playback = new CambioPlayback.Playback({present:presentState, animate:animateMove, busy:setPlaybackBusy});
+        bufferedStates.forEach(state => playback.receive(state));
+        bufferedStates = [];
+    };
+    playbackScript.onerror = () => {
+        playbackFailed = true;
+        bufferedStates.forEach(presentFallback);
+        bufferedStates = [];
+    };
+    document.head.appendChild(playbackScript);
 
-const visibilityControl = document.getElementById('card-visibility-control');
-const visibilityToggle = document.getElementById('keep-cards-visible');
-let keepCardsVisible = false;
-let fallbackPeekTimer = null;
-let fallbackQueue = [];
-let fallbackState = null;
-let fallbackRevision = -1;
-function resetFallback() {
-    clearTimeout(fallbackPeekTimer);
-    fallbackPeekTimer = null;
-    fallbackQueue = [];
-    fallbackState = null;
-    fallbackRevision = -1;
-}
-function updateCardVisibility(data) {
-    roomHost = data.is_host;
-    visibilityControl.hidden = !roomHost;
-    visibilityToggle.disabled = !roomHost || !socket.connected;
-    keepCardsVisible = data.next_keep_cards_visible === true;
-    visibilityToggle.checked = keepCardsVisible;
-}
-socket.on('room_joined', updateCardVisibility);
-socket.on('lobby_state', updateCardVisibility);
-visibilityToggle.addEventListener('change', () => {
-    visibilityToggle.disabled = true;
-    socket.emit('set_card_visibility', {room_code:ROOM_CODE, keep_cards_visible:visibilityToggle.checked});
-});
+    mountTableLayout();
 
-socket.on('connect', () => {
-    lastReplayPresentation = null;
-    document.getElementById('connection-status').textContent = 'Connected';
-    pendingSubmission = false;
-    lastAutoDraw = null;
-    if (playback) playback.reset();
-    bufferedStates = [];
-    socket.emit('join_game', {room_code: ROOM_CODE});
-});
-socket.on('disconnect', () => {
-    document.getElementById('connection-status').textContent = 'Connection lost · Reconnecting…';
-    pendingSubmission = true;
-    visibilityToggle.disabled = true;
-    resetFallback();
-    bufferedStates = [];
-    if (playback) playback.reset();
-    if (currentState) presentState({...currentState,peek:null,opening_cards:[]}, false);
-    clearCardClickHandlers();
-    document.querySelectorAll('#prompt-buttons button').forEach(b => {b.disabled = true;});
-});
-socket.on('connect_error', () => {document.getElementById('connection-status').textContent = 'Unable to connect · Reload to try again';});
-socket.on('room_joined', data => {roomHost = data.is_host; document.getElementById('host-result-note').hidden = roomHost; document.querySelectorAll('.go-buttons button').forEach(b => {b.hidden = !roomHost;});});
-socket.on('presence', data => {
-    connectedPlayers = data.players;
-    renderPresence();
-});
-document.getElementById('invite-button').onclick = async () => {
-    try {await navigator.clipboard.writeText(location.origin + '/room/' + ROOM_CODE); document.getElementById('connection-status').textContent = 'Invite link copied';}
-    catch {document.getElementById('table-error').textContent = 'Invite friends with room code ' + ROOM_CODE;}
-};
-socket.on('house_state', state => {
-    // Covers the fallback renderer too, and existing in-memory server logs.
-    state = {...state, log:(state.log || []).filter(line => !line.endsWith(' passed the snap opportunity.'))};
-    if (playback) playback.receive(state);
-    else if (playbackFailed) presentFallback(state);
-    else bufferedStates.push(state);
-});
-
-function presentFallback(state) {
-    if (fallbackState && state.round_id !== fallbackState.round_id) resetFallback();
-    if (state.revision <= fallbackRevision) return;
-    fallbackRevision = state.revision;
-    fallbackQueue.push(state);
-    if (!fallbackPeekTimer) drainFallback();
-}
-function drainFallback() {
-    while (fallbackQueue.length) {
-        fallbackState = fallbackQueue.shift();
-        if (fallbackState.peek?.length) {
-            pendingSubmission = true;
-            setPlaybackBusy(true);
-            presentState(fallbackState, false);
-            fallbackPeekTimer = setTimeout(() => {
-                fallbackPeekTimer = null;
-                fallbackState = {...fallbackState,peek:null};
-                presentState(fallbackState, false);
-                drainFallback();
-            }, 3500);
-            return;
-        }
+    const visibilityControl = document.getElementById('card-visibility-control');
+    const visibilityToggle = document.getElementById('keep-cards-visible');
+    let keepCardsVisible = false;
+    let fallbackPeekTimer = null;
+    let fallbackQueue = [];
+    let fallbackState = null;
+    let fallbackRevision = -1;
+    function resetFallback() {
+        clearTimeout(fallbackPeekTimer);
+        fallbackPeekTimer = null;
+        fallbackQueue = [];
+        fallbackState = null;
+        fallbackRevision = -1;
     }
-    setPlaybackBusy(false);
-    if (fallbackState) presentState(fallbackState, true);
+    function updateCardVisibility(data) {
+        roomHost = data.is_host;
+        visibilityControl.hidden = !roomHost;
+        visibilityToggle.disabled = !roomHost || !socket.connected;
+        keepCardsVisible = data.next_keep_cards_visible === true;
+        visibilityToggle.checked = keepCardsVisible;
+    }
+    socket.on('room_joined', updateCardVisibility);
+    socket.on('lobby_state', updateCardVisibility);
+    visibilityToggle.addEventListener('change', () => {
+        visibilityToggle.disabled = true;
+        socket.emit('set_card_visibility', {room_code:ROOM_CODE, keep_cards_visible:visibilityToggle.checked});
+    });
+
+    socket.on('connect', () => {
+        lastReplayPresentation = null;
+        document.getElementById('connection-status').textContent = 'Connected';
+        pendingSubmission = false;
+        lastAutoDraw = null;
+        if (playback) playback.reset();
+        bufferedStates = [];
+        socket.emit('join_game', {room_code: ROOM_CODE});
+    });
+    socket.on('disconnect', () => {
+        document.getElementById('connection-status').textContent = 'Connection lost · Reconnecting…';
+        pendingSubmission = true;
+        visibilityToggle.disabled = true;
+        resetFallback();
+        bufferedStates = [];
+        if (playback) playback.reset();
+        if (currentState) presentState({...currentState,peek:null,opening_cards:[]}, false);
+        clearCardClickHandlers();
+        document.querySelectorAll('#prompt-buttons button').forEach(b => {b.disabled = true;});
+    });
+    socket.on('connect_error', () => {document.getElementById('connection-status').textContent = 'Unable to connect · Reload to try again';});
+    socket.on('room_joined', data => {roomHost = data.is_host; document.getElementById('host-result-note').hidden = roomHost; document.querySelectorAll('.go-buttons button').forEach(b => {b.hidden = !roomHost;});});
+    socket.on('presence', data => {
+        connectedPlayers = data.players;
+        renderPresence();
+    });
+    document.getElementById('invite-button').onclick = async () => {
+        try {await navigator.clipboard.writeText(location.origin + '/room/' + ROOM_CODE); document.getElementById('connection-status').textContent = 'Invite link copied';}
+        catch {document.getElementById('table-error').textContent = 'Invite friends with room code ' + ROOM_CODE;}
+    };
+    socket.on('house_state', state => {
+        // Covers the fallback renderer too, and existing in-memory server logs.
+        state = {...state, log:(state.log || []).filter(line => !line.endsWith(' passed the snap opportunity.'))};
+        if (playback) playback.receive(state);
+        else if (playbackFailed) presentFallback(state);
+        else bufferedStates.push(state);
+    });
+
+    function presentFallback(state) {
+        if (fallbackState && state.round_id !== fallbackState.round_id) resetFallback();
+        if (state.revision <= fallbackRevision) return;
+        fallbackRevision = state.revision;
+        fallbackQueue.push(state);
+        if (!fallbackPeekTimer) drainFallback();
+    }
+    function drainFallback() {
+        while (fallbackQueue.length) {
+            fallbackState = fallbackQueue.shift();
+            if (fallbackState.peek?.length) {
+                pendingSubmission = true;
+                setPlaybackBusy(true);
+                presentState(fallbackState, false);
+                fallbackPeekTimer = setTimeout(() => {
+                    fallbackPeekTimer = null;
+                    fallbackState = {...fallbackState,peek:null};
+                    presentState(fallbackState, false);
+                    drainFallback();
+                }, 3500);
+                return;
+            }
+        }
+        setPlaybackBusy(false);
+        if (fallbackState) presentState(fallbackState, true);
+    }
+
+    socket.on('error', data => {
+        pendingSubmission = false;
+        visibilityToggle.checked = keepCardsVisible;
+        visibilityToggle.disabled = !roomHost || !socket.connected;
+        if (currentState && !playback?.busy) { clearCardClickHandlers(); renderDecision(currentState); }
+        document.getElementById('prompt-area').classList.remove('hidden');
+        document.getElementById('table-error').textContent = data.message;
+    });
+    socket.on('return_to_lobby', data => {window.location.href = data.url;});
+    socket.on('game_restarted', () => {
+        document.getElementById('game-over').classList.add('hidden');
+        lastAutoDraw = null;
+        socket.emit('join_game', {room_code: ROOM_CODE});
+    });
 }
 
 function presentedHand(state, owner, cards) {
@@ -135,7 +157,7 @@ function presentState(state, interactive) {
     if (!interactive) {
         document.querySelectorAll('#prompt-buttons button').forEach(button => {button.disabled = true;});
         const turn = document.getElementById('turn-indicator');
-        turn.textContent = 'Playing move…';
+        turn.textContent = tableText('Playing move…','出牌中…');
         turn.className = 'turn-indicator waiting';
     }
     if (state.phase !== 'over') document.getElementById('game-over').classList.add('hidden');
@@ -160,7 +182,7 @@ function setPlaybackBusy(busy) {
         clearCardClickHandlers();
         document.querySelectorAll('#prompt-buttons button').forEach(b => {b.disabled = true;});
         document.getElementById('prompt-buttons').innerHTML = '';
-        document.getElementById('phase-title').textContent = 'On the table';
+        document.getElementById('phase-title').textContent = tableText('On the table','牌桌动态');
     } else {
         document.querySelectorAll('.motion-card,.motion-eye').forEach(e => e.remove());
         document.querySelectorAll('.motion-source,.motion-target').forEach(e => e.classList.remove('motion-source','motion-target'));
@@ -168,22 +190,6 @@ function setPlaybackBusy(busy) {
         if (caption) caption.classList.add('hidden');
     }
 }
-socket.on('error', data => {
-    pendingSubmission = false;
-    visibilityToggle.checked = keepCardsVisible;
-    visibilityToggle.disabled = !roomHost || !socket.connected;
-    if (currentState && !playback?.busy) { clearCardClickHandlers(); renderDecision(currentState); }
-    document.getElementById('prompt-area').classList.remove('hidden');
-    document.getElementById('table-error').textContent = data.message;
-});
-socket.on('return_to_lobby', data => {window.location.href = data.url;});
-socket.on('game_restarted', () => {
-    document.getElementById('game-over').classList.add('hidden');
-    lastAutoDraw = null;
-    socket.emit('join_game', {room_code: ROOM_CODE});
-});
-
-
 function mountTableLayout() {
     const layout = document.createElement('main');
     layout.className = 'game-layout';
@@ -286,21 +292,27 @@ function renderDecision(state) {
     buttons.innerHTML = '';
     const legal = state.legal;
     if (state.phase === 'opening') {
-        document.getElementById('phase-title').textContent = 'Opening peek';
-        text.textContent = state.opening_pending ? 'Remember your bottom two cards.' : 'Waiting for everyone to be ready…';
-        if (state.opening_pending) addButton(buttons, 'Ready', readyOpening);
+        document.getElementById('phase-title').textContent = tableText('Opening peek','开局看牌');
+        text.textContent = state.opening_pending ? tableText('Remember your bottom two cards.','记住下面两张牌。') : tableText('Waiting for everyone to be ready…','等待其他玩家准备好…');
+        if (state.opening_pending) addButton(buttons, tableText('Ready','准备好了'), readyOpening);
         return;
     }
-    const titles = {draw:'Drawing…', action:'Your draw', peek_own:'Peek at your hand', peek_other:'Peek at an opponent', blind_swap:'Swap two cards', king_target:'Checked swap', king_decide:'Swap cards?', snap:'Snap', call:'End your turn', over:'Round complete'};
-    document.getElementById('phase-title').textContent = legal.length ? (titles[state.phase] || 'Your move') : (state.phase === 'over' ? 'Round complete' : 'Across the table');
+    const titles = {
+        draw:tableText('Drawing…','正在摸牌…'), action:tableText('Your draw','刚摸的牌'),
+        peek_own:tableText('Peek at your hand','看自己的牌'), peek_other:tableText('Peek at an opponent','看对手的牌'),
+        blind_swap:tableText('Swap two cards','交换两张牌'), king_target:tableText('Checked swap','先看再换'),
+        king_decide:tableText('Swap cards?', '要交换吗？'), snap:tableText('Snap','甩牌'),
+        call:tableText('End your turn','结束回合'), over:tableText('Round complete','本局结束')
+    };
+    document.getElementById('phase-title').textContent = legal.length ? (titles[state.phase] || tableText('Your move','轮到你了')) : (state.phase === 'over' ? titles.over : tableText('Across the table','对方回合'));
     if (!legal.length) {
-        text.textContent = state.phase === 'over' ? '' : ['snap','snap_window'].includes(state.phase) ? 'Waiting for the table…' : `${state.current_player}${state.current_player_type === 'human' ? ' is choosing…' : ' · Bot is thinking…'}`;
+        text.textContent = state.phase === 'over' ? '' : ['snap','snap_window'].includes(state.phase) ? tableText('Waiting for the table…','等待其他玩家…') : tableText(`${state.current_player}${state.current_player_type === 'human' ? ' is choosing…' : ' · Bot is thinking…'}`, `${state.current_player} 正在思考…`);
         return;
     }
     const find = (kind,args=[]) => legal.find(a => a.kind === kind && JSON.stringify(a.args) === JSON.stringify(args));
     const button = (label,action,style='') => addButton(buttons,label,() => submitAction(action),style);
     const skipPower = find('skip_power');
-    if (skipPower) button('Skip', skipPower, 'btn-secondary');
+    if (skipPower) button(tableText('Skip','跳过'), skipPower, 'btn-secondary');
     const ownerIndex = owner => owner === 'self' ? state.your_index : Number(owner);
     if (state.phase === 'draw') {
         text.textContent = '';
@@ -313,14 +325,14 @@ function renderDecision(state) {
         }
     } else if (state.phase === 'action') {
         const card = state.held;
-        text.innerHTML = `<div class="prompt-card-area">${buildPromptCard(card.rank,card.suit)}<div class="prompt-card-desc">Choose a card to replace.</div></div>`;
-        button('Discard',find('discard'),'btn-secondary');
+        text.innerHTML = `<div class="prompt-card-area">${buildPromptCard(card.rank,card.suit)}<div class="prompt-card-desc">${tableText('Choose a card to replace.', '选一张手牌换掉。')}</div></div>`;
+        button(tableText('Discard','弃掉'),find('discard'),'btn-secondary');
         makeHandClickable(pos => submitAction(find('replace',[pos])));
     } else if (state.phase === 'peek_own' || state.phase === 'peek_other') {
-        text.textContent = 'Choose a highlighted card.';
+        text.textContent = tableText('Choose a highlighted card.','选择一张亮起的牌。');
         makeAllCardsClickable((owner,pos) => submitAction(find('peek',[ownerIndex(owner),pos])), (owner,pos) => !!find('peek',[ownerIndex(owner),pos]));
     } else if (state.phase === 'blind_swap') {
-        text.textContent = 'Choose the first card.';
+        text.textContent = tableText('Choose the first card.','选择第一张牌。');
         let first = null;
         const swaps = legal.filter(a => a.kind === 'swap');
         const contains = (a,q,pos) => (a.args[0] === q && a.args[1] === pos) || (a.args[2] === q && a.args[3] === pos);
@@ -330,7 +342,7 @@ function renderDecision(state) {
                 const q = ownerIndex(owner);
                 if (!first) {
                     first = [q,pos];
-                    text.textContent = 'Choose the second card.';
+                    text.textContent = tableText('Choose the second card.','选择第二张牌。');
                     bindTargets();
                     return;
                 }
@@ -345,9 +357,9 @@ function renderDecision(state) {
             if (first) markSelected(...first);
         };
         bindTargets();
-        addButton(buttons,'Choose again',() => {clearCardClickHandlers();renderDecision(state);},'btn-muted');
+        addButton(buttons,tableText('Choose again','重选'),() => {clearCardClickHandlers();renderDecision(state);},'btn-muted');
     } else if (state.phase === 'king_target') {
-        text.textContent = 'Choose your swap card.';
+        text.textContent = tableText('Choose your swap card.','选一张要交换的手牌。');
         let own = null;
         const bindTargets = () => {
             clearCardClickHandlers();
@@ -355,7 +367,7 @@ function renderDecision(state) {
                 const q = ownerIndex(owner);
                 if (q === state.your_index) {
                     own = pos;
-                    text.textContent = 'Choose an opponent’s card. Peek at both.';
+                    text.textContent = tableText('Choose an opponent’s card. Peek at both.','选一张对手的牌，再看双方的牌。');
                     bindTargets();
                 } else if (own !== null) {
                     submitAction(find('king_peek',[own,q,pos]));
@@ -375,19 +387,19 @@ function renderDecision(state) {
         const card = opponent.cards.find(c => c.position === pos);
         const ownCard = state.own_hand.find(c => c.position === own);
         const face = c => c?.known ? buildPromptCard(c.rank,c.suit) : buildPromptCard(null,null);
-        text.innerHTML = `<div class="checked-swap-pair"><div>${face(ownCard)}<span>You</span></div><span aria-hidden="true">↔</span><div>${face(card)}<span>${escapeHtml(opponent.name)}</span></div></div>`;
+        text.innerHTML = `<div class="checked-swap-pair"><div>${face(ownCard)}<span>${tableText('You','你')}</span></div><span aria-hidden="true">↔</span><div>${face(card)}<span>${escapeHtml(opponent.name)}</span></div></div>`;
         markSelected(state.your_index, own);
         markSelected(q, pos, true);
-        button('Swap',find('confirm_swap'));
-        button('Keep',find('keep'),'btn-secondary');
+        button(tableText('Swap','交换'),find('confirm_swap'));
+        button(tableText('Keep','保留'),find('keep'),'btn-secondary');
     } else if (state.phase === 'snap') {
-        text.textContent = 'Select matching ranks. Each miss adds a card.';
+        text.textContent = tableText('Select matching ranks. Each miss adds a card.','选出和弃牌同牌面的手牌。每甩错一张，罚摸一张。');
         const allowed = new Set(state.snap_targets || state.own_hand.map(c => c.position));
         const selected = new Set();
-        button('Skip',find('snap'),'btn-secondary');
+        button(tableText('Skip','跳过'),find('snap'),'btn-secondary');
         const confirm = document.createElement('button');
         confirm.className = 'btn btn-primary';
-        confirm.textContent = 'Snap';
+        confirm.textContent = tableText('Snap','甩牌');
         confirm.disabled = true;
         confirm.onclick = () => submitAction({kind:'snap',args:[...selected].sort((a,b)=>a-b)});
         buttons.appendChild(confirm);
@@ -398,13 +410,17 @@ function renderDecision(state) {
             card.classList.toggle('card-selected',selected.has(pos));
             card.setAttribute('aria-pressed',String(selected.has(pos)));
             confirm.disabled = !selected.size;
-            confirm.textContent = selected.size ? `Snap ${selected.size} card${selected.size === 1 ? '' : 's'}` : 'Snap';
+            confirm.textContent = selected.size ? tableText(`Snap ${selected.size} card${selected.size === 1 ? '' : 's'}`,`甩掉 ${selected.size} 张牌`) : tableText('Snap','甩牌');
         }, false, pos => allowed.has(pos));
     } else if (state.phase === 'call') {
-        text.textContent = 'Cambio gives opponents one last turn.';
-        button('Continue',find('continue'),'btn-secondary');
-        button('Call Cambio',find('call'),'btn-cambio');
+        text.textContent = tableText('Cambio gives opponents one last turn.','喊 Cambio 后，每位对手还能走一回合。');
+        button(tableText('Continue','继续'),find('continue'),'btn-secondary');
+        button(tableText('Call Cambio','喊 Cambio'),find('call'),'btn-cambio');
     }
+}
+
+function tableText(en, zh) {
+    return document.documentElement?.lang === 'zh' ? zh : en;
 }
 
 function renderResults(state) {
@@ -412,18 +428,25 @@ function renderResults(state) {
     results.innerHTML = '';
     const winner = document.createElement('div');
     winner.className = 'go-winner';
-    winner.textContent = state.winners.length === 1 ? `${state.winners[0]} wins!` : `Draw: ${state.winners.join(', ')}`;
+    const name = state.winners[0];
+    if (state.winners.length > 1) {
+        winner.textContent = tableText(`Draw: ${state.winners.join(', ')}`, '平局');
+    } else if (name === 'You') {
+        winner.textContent = tableText('You win!', '你赢了！');
+    } else {
+        winner.textContent = tableText(`${name} wins!`, `${name} 获胜！`);
+    }
     results.appendChild(winner);
     const note = document.createElement('p');
-    note.textContent = 'Lowest hand total wins. No Cambio bonus or penalty.';
+    note.textContent = tableText('Lowest hand total wins. No Cambio bonus or penalty.','手牌总点数最低者获胜。喊 Cambio 不加分也不扣分。');
     results.appendChild(note);
     for (const player of state.results) {
         const row = document.createElement('div');
         row.className = 'go-player' + (state.winners.includes(player.name) ? ' go-winner-row' : '');
         const label = document.createElement('div');
-        label.append(CambioPlayers.label(player.name, player.wins));
+        label.append(CambioPlayers.label(player.name === 'You' ? tableText('You','你') : player.name, player.wins));
         const score = document.createElement('span');
-        score.textContent = ` · ${player.score} points`;
+        score.textContent = tableText(` · ${player.score} points`, ` · ${player.score} 分`);
         label.append(score);
         row.appendChild(label);
         const cards = document.createElement('div');
@@ -441,19 +464,19 @@ function renderState(state) {
     // Turn indicator
     const turnEl = document.getElementById('turn-indicator');
     if (state.phase === 'over') {
-        turnEl.textContent = 'Round complete';
+        turnEl.textContent = tableText('Round complete','本局结束');
         turnEl.className = 'turn-indicator';
     } else if (state.is_your_turn) {
-        turnEl.textContent = 'Your Turn';
+        turnEl.textContent = tableText('Your Turn','轮到你了');
         turnEl.className = 'turn-indicator your-turn';
     } else {
-        turnEl.textContent = ['snap','snap_window'].includes(state.phase) ? 'Waiting for the table…' : `Waiting for ${state.current_player}...`;
+        turnEl.textContent = ['snap','snap_window'].includes(state.phase) ? tableText('Waiting for the table…','等待其他玩家…') : tableText(`Waiting for ${state.current_player}...`, `等待 ${state.current_player} 出牌…`);
         turnEl.className = 'turn-indicator waiting';
     }
 
     const cambioEl = document.getElementById('cambio-banner');
     if (state.cambio_called && state.phase !== 'over') {
-        cambioEl.textContent = `CAMBIO called by ${state.cambio_caller}! Final round.`;
+        cambioEl.textContent = tableText(`CAMBIO called by ${state.cambio_caller}! Final round.`, `${state.cambio_caller === 'You' ? '你' : state.cambio_caller} 喊了 Cambio！最后一轮。`);
         cambioEl.classList.remove('hidden');
     } else {
         cambioEl.classList.add('hidden');
@@ -468,7 +491,7 @@ function renderState(state) {
         discardEl.innerHTML = buildCardInner(state.discard_top.rank, state.discard_top.suit);
         discardEl.className = 'card card-face discard-card ' + getSuitClass(state.discard_top.suit);
     } else {
-        discardEl.innerHTML = '<span class="empty-label">Empty</span>';
+        discardEl.innerHTML = `<span class="empty-label">${tableText('Empty','空')}</span>`;
         discardEl.className = 'card discard-card empty';
     }
 
@@ -476,11 +499,11 @@ function renderState(state) {
     renderOpponents(state.opponents.map(p => ({...p,cards:presentedHand(state,p.index,p.cards)})));
 
     const handLabel = document.getElementById('hand-label');
-    handLabel.replaceChildren(CambioPlayers.label(state.your_name, state.your_wins));
+    handLabel.replaceChildren(CambioPlayers.label(tableText(state.your_name, '你'), state.your_wins));
     if (state.own_hand.length > 6) {
         const count = document.createElement('span');
         count.className = 'own-hand-count';
-        count.textContent = `${state.own_hand.length} cards`;
+        count.textContent = tableText(`${state.own_hand.length} cards`, `${state.own_hand.length} 张`);
         handLabel.append(count);
     }
 
@@ -488,7 +511,7 @@ function renderState(state) {
     renderHand(presentedHand(state,state.your_index,state.own_hand),state.hand_capacity);
 
     // Log
-    renderLog(state.log || []);
+    if (!embeddedTable) renderLog(state.log || []);
 }
 
 function renderOpponents(opponents) {
@@ -499,7 +522,7 @@ function renderOpponents(opponents) {
         const div = document.createElement('div');
         div.className = 'opponent';
         div.dataset.owner = opp.index;
-        div.innerHTML = `<div class="opponent-name"><span class="player-name-line"><bdi class="player-name-text">${escapeHtml(opp.name)}</bdi><span class="player-wins"> · ${CambioPlayers.wins(opp.wins)}</span></span><span class="opp-card-count">(${opp.hand_size} cards)</span></div>`;
+        div.innerHTML = `<div class="opponent-name"><span class="player-name-line"><bdi class="player-name-text">${escapeHtml(opp.name)}</bdi><span class="player-wins"> · ${CambioPlayers.wins(opp.wins)}</span></span><span class="opp-card-count">(${opp.hand_size} ${document.documentElement?.lang === 'zh' ? '张' : opp.hand_size === 1 ? 'card' : 'cards'})</span></div>`;
         const hand = document.createElement('div');
         hand.className = 'opp-hand-grid';
 
@@ -801,7 +824,7 @@ async function rearrangeSnapHands(before, after, move, signal) {
     // Reserve the complete final grid once. Pending penalties stay hidden while
     // every surviving card slides; successful-only snaps use this path too.
     renderState({...before,own_hand:after.own_hand,hand_capacity:after.hand_capacity,opponents:after.opponents,discard_top:after.discard_top});
-    document.getElementById('turn-indicator').textContent='Playing move…';
+    document.getElementById('turn-indicator').textContent=tableText('Playing move…','出牌中…');
     for (const attempt of move.attempts) {
         if (attempt.penalty_position != null) slotElement(after,move.actor,attempt.penalty_position)?.classList.add('motion-source');
     }
@@ -815,21 +838,41 @@ async function rearrangeSnapHands(before, after, move, signal) {
     await CambioPlayback.slideSlots(entries,signal,{reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,skipStationary:true});
 }
 
+function moveCaption(move, before, after) {
+    if (document.documentElement.lang !== 'zh') return move.caption;
+    const actor = move.actor ?? before.opponents.find(p => p.name === before.current_player)?.index ?? before.your_index;
+    const who = actor === before.your_index ? '你' : before.opponents.find(p => p.index === actor)?.name;
+    switch (move.kind) {
+        case 'draw': return who + '摸了一张牌';
+        case 'discard': return who + '弃掉了刚摸的牌';
+        case 'replace': return who + '换了一张手牌';
+        case 'peek': return who + '查看了牌面';
+        case 'swap': return who + '交换了两张牌';
+        case 'keep': return who + '选择不交换';
+        case 'skip': return who + '跳过了技能';
+        case 'snap_attempts': return '甩牌中…';
+        case 'snap': return who + '甩掉了' + move.slots.length + '张牌';
+        case 'penalty': return who + '甩错了牌';
+        case 'call': return (after.cambio_caller === 'You' ? '你' : after.cambio_caller) + '喊了 Cambio，进入最后一轮';
+        default: return who + '结束了回合';
+    }
+}
+
 async function animateMove(before, after, signal) {
     const previousHeld = document.querySelector('#prompt-text .prompt-card')?.getBoundingClientRect();
     const origin = owner => owner === before.your_index && previousHeld ? previousHeld : heldRect(before,owner);
     document.querySelectorAll('.motion-held').forEach(el => el.remove());
     const move = CambioPlayback.describeMove(before,after);
     const caption = document.getElementById('move-caption');
-    caption.textContent = move.caption;
+    caption.textContent = moveCaption(move, before, after);
     caption.classList.remove('hidden');
-    document.getElementById('phase-title').textContent = 'On the table';
-    document.getElementById('prompt-text').textContent = move.caption;
-    document.getElementById('turn-indicator').textContent = 'Playing move…';
+    document.getElementById('phase-title').textContent = tableText('On the table','牌桌动态');
+    document.getElementById('prompt-text').textContent = caption.textContent;
+    document.getElementById('turn-indicator').textContent = tableText('Playing move…','出牌中…');
     // A missed network revision is resynchronized, not reconstructed with
     // invented intermediate card positions. The normal stream sends every step.
     if (after.revision !== before.revision + 1) {
-        caption.textContent = 'Catching up with the table…';
+        caption.textContent = tableText('Catching up with the table…','正在同步牌桌…');
         await CambioPlayback.pause(600,signal);
         return;
     }
@@ -876,12 +919,15 @@ async function animateMove(before, after, signal) {
                     if(snapTop)Object.assign(snapTop.style,{left:`${attemptDiscard.left}px`,top:`${attemptDiscard.top}px`});
                     hide(el);
                     const who = move.actor === before.your_index ? 'You' : before.opponents.find(p=>p.index===move.actor)?.name || 'Player';
-                    caption.textContent = `${who}: checking against ${move.targetRank}`;
+                    caption.textContent = tableText(`${who}: checking against ${move.targetRank}`,
+                        `正在核对${who === 'You' ? '你' : who}的牌是否与 ${move.targetRank} 匹配`);
                     await flyCard(observedCard(before,move.actor,attempt.position),from,attemptDiscard,signal,0,550);
                     if (signal.aborted) return;
                     const face = motionCard(attempt.card,attemptDiscard);
                     try {
-                        caption.textContent = `${attempt.card.rank} ${attempt.correct ? 'matches' : 'does not match'} ${move.targetRank}${attempt.correct ? '' : ' — returns to hand'}`;
+                        caption.textContent = tableText(
+                            `${attempt.card.rank} ${attempt.correct ? 'matches' : 'does not match'} ${move.targetRank}${attempt.correct ? '' : ' — returns to hand'}`,
+                            `${attempt.card.rank} 与 ${move.targetRank} ${attempt.correct ? '匹配' : '不匹配，退回手牌'}`);
                         if (attempt.correct) {
                             await CambioPlayback.pause(450,signal);
                             snapTop?.remove(); snapTop=face;
@@ -899,16 +945,16 @@ async function animateMove(before, after, signal) {
                     }
                 },
                 rearrange: async () => {
-                    caption.textContent='Cards stay in their spots';
+                    caption.textContent=tableText('Cards stay in their spots','其余手牌位置不变');
                     snapTop?.remove(); snapTop=null;
                     await rearrangeSnapHands(before,after,move,signal);
-                    document.getElementById('turn-indicator').textContent='Playing move…';
+                    document.getElementById('turn-indicator').textContent=tableText('Playing move…','出牌中…');
                 },
                 penalty: async attempt => {
                     const target = slotElement(after,move.actor,attempt.penalty_position);
                     await revealHandSlot(target,signal);
                     if (signal.aborted) return;
-                    caption.textContent = 'One unseen penalty card';
+                    caption.textContent = tableText('One unseen penalty card','罚摸一张暗牌');
                     await CambioPlayback.landPenalty({source:document.querySelector('.deck-card'), target,
                         createGhost:rect=>motionCard(null,rect),
                         reduced:matchMedia('(prefers-reduced-motion: reduce)').matches},signal);

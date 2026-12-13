@@ -1,3 +1,18 @@
+/* Card travel is sequenced in the browser for human and bot moves alike. */
+.game-body .card.motion-card { position:fixed!important; transition:none; z-index:150; pointer-events:none; margin:0; transform-origin:top left; box-shadow:0 10px 26px #061d2855; }
+.motion-source { visibility:hidden; }
+.motion-target { box-shadow:0 0 0 3px var(--gold),0 0 24px #e6c47d70 !important; }
+.motion-eye { position:absolute; inset:0; display:grid; place-items:center; border-radius:inherit; background:#194b40e8; color:var(--gold); }
+.motion-eye svg { width:30px; height:30px; }
+.card-clickable { animation:none !important; box-shadow:0 0 0 2px #e6c47d99,0 3px 8px #071f2833 !important; cursor:pointer; }
+.card-clickable:hover { transform:translateY(-3px) !important; box-shadow:0 0 0 3px var(--gold),0 6px 12px #071f2840 !important; filter:none; }
+.card-selected { transform:translateY(-3px) !important; box-shadow:0 0 0 3px #f6d58a,0 0 0 6px #f6d58a30 !important; }
+.is-playing { cursor:progress; }
+.motion-cambio { box-shadow:0 0 0 3px var(--gold),0 8px 30px #dcb65b66; }
+@media(prefers-reduced-motion:reduce) { .motion-card { transform:none !important; } }
+.motion-card.snap-miss { outline:4px solid #c64c42; box-shadow:0 0 24px rgba(198,76,66,.65); }
+.hand-slide { transition:none!important; animation:none!important; transform:none!important; visibility:visible; }
+
 .game-body {
   background: linear-gradient(#071c20ca,#0c2023f0), #0d282b url('/static/arcade/marble.webp') center/cover fixed;
   color: var(--cream);

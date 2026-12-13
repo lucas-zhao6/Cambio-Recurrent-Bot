@@ -1,49 +1,28 @@
+// In the room page these two identifiers come from its server-rendered template.
+// The homepage receives them only after joining its private table.
+let ROOM_CODE, PLAYER_ID;
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  let lang = new URLSearchParams(location.search).get('lang') === 'zh' ? 'zh' : 'en';
+  const options = new URLSearchParams(location.search);
+  let lang = options.get('lang') === 'zh' ? 'zh' : 'en';
   const say = (en,zh) => lang === 'zh' ? zh : en;
   const parentOrigin = (() => { try { return new URL(document.referrer).origin; } catch { return location.origin; } })();
   const notify = (type, data={}) => parent.postMessage({type,...data},parentOrigin);
-  let step=0, practice=0, mode='guide', socket, room, state, busy=false, selected=[], adding=false, starting=false, helpOpen=false;
-  let motionCaption = '';
-  let lastReplayPresentation = null;
-  const motion = CambioEmbedMotion.create({prepareHand:s=>renderHands(s,false), card:(...args)=>card(...args), say:(...args)=>say(...args), call:updateCallNotice, caption:text=>{motionCaption=text;showMotion();}});
-  const playback = new CambioPlayback.Playback({hold:1000, animate:motion.animate,
-    present:(data,interactive)=>{state=data;busy=!interactive||!socket?.connected;selected=[];mode='game';helpOpen=false;render();if(!interactive)showMotion();
-      if(data.replay_recording&&socket?.connected){
-        const key=JSON.stringify([data.round_id,data.revision,Boolean(data.peek?.length||data.opening_cards?.length),interactive]);
-        if(key!==lastReplayPresentation){lastReplayPresentation=key;send('replay_presented',{round_id:data.round_id,revision:data.revision,peek_visible:Boolean(data.peek?.length||data.opening_cards?.length),interactive});}
-      }},
-    busy:value=>{busy=value||!socket?.connected;if(!value){motion.clear();motionCaption='';}},
-    onError:error=>console.error('Cambio playback',error)
-  });
-  function updateCallNotice(snapshot) {
-    const visible=!!snapshot?.cambio_called && snapshot.phase!=='over';
-    $('call-notice').hidden=!visible;
-    if(!visible)return;
-    const you=snapshot.cambio_caller==='You';
-    $('call-notice-title').textContent=you?say('You called Cambio','你喊了 Cambio'):say('Belief Rollout called Cambio','Belief Rollout 喊了 Cambio');
-    $('call-notice-detail').textContent=you?say('Belief Rollout gets one final turn. Then all cards are revealed.','Belief Rollout 还有最后一回合，随后翻开所有牌。'):say('You get one final turn. Then all cards are revealed.','你还有最后一回合，随后翻开所有牌。');
-    reportSize();
-  }
-  function showMotion(){
-    if(!state)return;
-    $('title').textContent=say('On the table','牌桌上的动作');
-    $('instruction').textContent=motionCaption;
-    $('actions').replaceChildren();$('guide-extra').replaceChildren();$('help').disabled=true;
-    $('status').textContent=say('Watch the move…','看看这一步…');
-    document.querySelectorAll('.table button').forEach(b=>{b.disabled=true;b.classList.remove('playable');});
-  }
+  let step = 0, practice = 0, mode = 'guide', adding = false, starting = false;
+  let finished = false;
   function guideList(items){const list=document.createElement('ul');list.className='guide-list';items.forEach(text=>{const li=document.createElement('li');li.textContent=text;list.append(li);});$('guide-extra').append(list);}
   const suits = {Hearts:'♥',Diamonds:'♦',Clubs:'♣',Spades:'♠'};
   const cardValue = (rank,suit,position) => ({rank,suit,position,known:true});
   function card(data, action, highlight=false) {
     const b=document.createElement('button'); b.type='button'; b.className='card'; b.disabled=!action;
-    if (!data) { b.classList.add('empty'); b.textContent='—'; b.setAttribute('aria-label',say('Empty discard pile','空弃牌堆')); }
-    else if (!data.known && !data.rank) { b.classList.add('back'); b.setAttribute('aria-label',say('Hidden card','未知牌')); }
+    if (!data) { b.classList.add('empty','discard-card'); b.textContent=say('Empty','空'); b.setAttribute('aria-label',say('Empty discard pile','空弃牌堆')); }
+    else if (!data.known && !data.rank) { b.classList.add('back','card-back'); b.setAttribute('aria-label',say('Hidden card','未知牌')); }
     else {
-      b.append(CambioCardFace.create(data.rank,data.suit));
+      const face=CambioCardFace.create(data.rank,data.suit);
+      face.classList.add('card-art');
+      b.classList.add('card-face');
+      b.append(face);
       if (['Hearts','Diamonds'].includes(data.suit)) b.classList.add('red');
       b.setAttribute('aria-label',`${data.rank} ${suits[data.suit] || ''}`);
     }
@@ -56,23 +35,49 @@
     return b;
   }
   function button(label,fn,primary=false,disabled=false) {
-    const b=document.createElement('button');b.type='button';b.textContent=label;b.className=primary?'primary':'';b.disabled=disabled;b.onclick=fn;$('actions').append(b);return b;
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.className=primary?'btn btn-primary primary':'btn btn-secondary';b.disabled=disabled;b.onclick=fn;$('actions').append(b);return b;
   }
   function labels() {
-    document.documentElement.lang=lang;
-    $('opponent-label').textContent='Belief Rollout';
-    $('you-label').textContent=say('YOU · KNOWN CARDS STAY VISIBLE','你 · 已知牌会保持可见');
-    $('deck-label').textContent=say('Draw pile','摸牌堆');$('discard-label').textContent=say('Discard','弃牌堆');$('held-label').textContent=say('Your draw','刚摸的牌');
-    $('help').textContent=helpOpen?say('Back to the table','返回牌桌'):say('Rules at a glance','快速查看规则');
+    document.documentElement.lang = lang;
+    $('widget').classList.toggle('connecting', mode === 'connecting');
+    $('widget').classList.toggle('tutorial', mode === 'guide');
+    $('you-label').textContent = say('You', '你');
+    $('deck-label').textContent = say('Deck', '牌堆');
+    $('discard-label').textContent = say('Discard', '弃牌堆');
+    $('held-label').textContent = say('Your draw', '刚摸的牌');
+    $('help').textContent = say('Rules at a glance', '规则速览');
+    liveLabels();
+  }
+
+  function rulesContent() {
+    $('rules-title').textContent = say('Rules at a glance', '规则速览');
+    $('rules-close').textContent = say('Back to the table', '返回牌桌');
+    const visible = currentState?.keep_cards_visible === true;
+    const rules = [
+      [say('Lowest total wins', '点数越低越好'), visible
+        ? say('You start with four cards. Cards you’ve seen stay face up this round.', '每人四张牌。本局你看过的牌会保持正面朝上。')
+        : say('Remember your bottom two cards. They turn face down after Ready.', '每人四张牌。先记住下面两张，点「准备好了」后它们就会翻回去。')],
+      [say('Card values', '计分'), say('Red K = −1, joker = 0, A = 1, J/Q/black K = 10. Other cards score their face value.', '红 K 计 −1 分，大小王计 0 分，A 计 1 分。2 到 10 按牌面计分，J、Q 和黑 K 都计 10 分。')],
+      [say('Your turn', '轮到你时'), say('Draw a card. Use it to replace one of yours or discard it to use its power.', '摸一张牌，用它换掉一张手牌，或直接弃掉。只有弃掉刚摸的牌才能发动技能。')],
+      [say('Optional powers', '特殊牌效果（可选）'), say('Peek at one of yours with a 7 or 8, or theirs with a 9 or 10. J or Q swaps two cards blind. With a black K, see one from each hand and decide whether to swap.', '7、8 看自己的一张牌，9、10 看对方的一张牌。J、Q 盲换任意两张牌。黑 K 可以先看双方各一张牌，再决定换不换。')],
+      [say('Snap', '甩牌'), say('Shed cards matching the top discard’s rank. If you miss, show the card, take it back and draw an extra card face down.', '有人弃牌后，你可以甩掉手里与它同牌面的牌。每甩错一张，就要亮出这张牌再收回，并罚摸一张暗牌。')],
+      [say('Call Cambio', '喊 Cambio'), say('Call at the end of your turn. Your opponent gets one last turn before scoring.', '在回合结束时喊 Cambio。对方再走一回合，随后双方亮牌，比总点数。')]
+    ];
+    $('rules-body').replaceChildren();
+    for (const [title, text] of rules) {
+      const dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = title;
+      dd.textContent = text;
+      $('rules-body').append(dt, dd);
+    }
   }
   function resetControls(){labels();$('actions').replaceChildren();$('guide-extra').replaceChildren();$('status').textContent='';$('error').textContent='';}
   function guide() {
     for(const id of ['hand','opponent'])$(id).classList.remove('fixed-slots','wide-hand','scrolling-hand');
-    updateCallNotice(null);
-    resetControls();$('help').hidden=true;$('held-wrap').hidden=true;
-    $('step').textContent=say(`Learn by playing · ${step+1} / 5`,`边玩边学 · ${step+1} / 5`);
-    $('you-label').textContent=say('YOUR CARDS · BOTTOM ROW','你的牌 · 下方这一排');
-    $('opponent-label').textContent=say('BELIEF ROLLOUT · YOUR OPPONENT','BELIEF ROLLOUT · 你的对手');
+    resetControls();$('held-wrap').hidden=true;
+    $('step').textContent=say(`Tutorial · ${step+1} / 5`,`教程 · ${step+1} / 5`);
+    $('you-label').textContent=say('Your cards','你的牌');
+    $('opponent-label').textContent=say('Opponent','对手');
     const cards=[cardValue('K','Hearts',0),cardValue(step>=2?'3':'9','Clubs',1),{position:2},{position:3}];
     let drawAction=null, target=null, targetPosition=1, discard=null, cue='', complete=true;
     const hint=text=>{const p=document.createElement('p');p.className='guide-cue';p.textContent=text;$('guide-extra').append(p);};
@@ -81,7 +86,7 @@
       $('title').textContent=say('Aim for fewer points.','点数越少越好。');
       $('instruction').textContent=say('Your four cards are at the bottom; your opponent’s are at the top. Face-down cards are still unknown. At the end, add up your cards—the lower total wins.','下面四张是你的牌，上面是对手的牌。牌背朝上的牌还没翻开。游戏结束时，把各自的牌加起来，总点数低的一方获胜。');
       guideList([say('Ace (A): 1 point','A：1 分'),say('2–10: the number on the card','2–10：牌上的数字就是点数'),say('J / Q / black King (K): 10 points','J / Q / 黑 K：10 分'),say('Red King (K): −1 point—a good card to keep!','红 K：−1 分，值得留下！'),say('Joker (JKR): 0 points','Joker（JKR）：0 分')]);
-      cue=say('You start knowing two cards. This widget keeps cards you’ve learned face up for you. This is a practice table—take your time.','起初你知道两张牌。在这个小桌里，看过的牌会保持翻开。不用急，这只是练习。');
+      cue=say('This tutorial leaves example cards face up. In the game, remember your bottom two before pressing Ready.','练习时会一直显示示例牌。正式开始后，记住下面两张牌再点「准备好了」。');
     }else if(step===1){
       complete=practice===2;
       $('title').textContent=say('Try your first turn.','试着走一回合。');
@@ -93,11 +98,11 @@
         $('instruction').textContent=say('You drew a 3. It is worth less than your 9! Click your outlined 9 to replace it with the 3.','你摸到了 3，比手里的 9 点数更低！点击有边框提示的 9，用 3 换掉它。');
         $('held-wrap').hidden=false;$('held').replaceChildren(card(cardValue('3','Clubs')));
         target=()=>{practice=2;guide();};
-        cue=say('Your new card is beside the piles, labeled “Your draw.” It hasn’t joined your hand yet.','新牌在牌堆旁，标着“刚摸的牌”。现在它还不属于你的手牌。');
+        cue=say('The 3 stays separate until you choose which card to replace.','选好要换掉的牌后，这张 3 才会放进你的手牌。');
       }else{
         cards[1]=cardValue('3','Clubs',1);discard=cardValue('9','Clubs');
         $('instruction').textContent=say('Nice: 9 out, 3 in. Your total just dropped by 6 points. Your old 9 is now face up in the discard pile.','很好，9 换成了 3，总点数少了 6 分。旧的 9 现在翻开放在弃牌堆里。');
-        cue=say('In a real turn, you can replace any of your cards—even a face-down card. If you don’t want the new card, choose “Discard draw” instead.','正式游戏中，你可以替换自己的任意一张牌，包括牌背朝上的牌。如果不想要新牌，就选“弃掉新牌”。');
+        cue=say('In a real turn, you can replace any of your cards—even a face-down card. If you don’t want the new card, choose “Discard” instead.','正式游戏中，你可以替换自己的任意一张牌，包括牌背朝上的牌。如果不想要新牌，就选“弃掉”。');
       }
     }else if(step===2){
       complete=practice===2;discard=practice?cardValue('7','Hearts'):cardValue('9','Clubs');
@@ -128,149 +133,202 @@
       }else{
         cards.splice(1,1);discard=cardValue('3','Clubs');
         $('instruction').textContent=say('Now you have three cards instead of four—and 3 fewer points. Snapping is a useful way to shrink your hand.','现在你从四张牌变成了三张牌，总点数又少了 3 分。甩牌能帮你减少手牌。');
-        cue=say('After either player discards, the game offers every player a snap opportunity. If you don’t want to snap, choose “Pass.” Snapping does not activate powers.','任何一方弃牌后，每位玩家都有甩牌机会。不想甩就选“跳过”。甩牌不会触发技能。');
+        cue=say('After either player discards, the game offers every player a snap opportunity. If you don’t want to snap, choose “Skip.” Snapping does not activate powers.','任何一方弃牌后，每位玩家都有甩牌机会。不想甩就选“跳过”。甩牌不会触发技能。');
       }
     }else{
       cards[2]=cardValue('2','Diamonds',2);cards.splice(1,1);discard=cardValue('3','Clubs');
       $('title').textContent=say('Decide when to end the round.','决定什么时候结束这局。');
-      $('instruction').textContent=say('At the end of your turn, “Continue” keeps the game going. “Call Cambio” says: I think my total is lower. Belief Rollout then gets one final turn before both hands are revealed.','在你的回合结束时，选“继续”就接着玩。选“喊 Cambio”表示：我觉得自己的点数更低。之后 Belief Rollout 还有最后一回合，再一起翻开所有牌。');
-      guideList([say('Lowest total wins. Equal totals are a draw.','总点数最低者获胜；相同则平局。'),say('Calling is a guess—you may still have hidden cards.','喊停需要判断，你可能还有未知牌。'),say('Belief Rollout can call too; then you get the final turn.','Belief Rollout 也能喊停，那时你有最后一回合。')]);
-      cue=say('Ready? You’ll get a fresh hand. The prompts will guide each move, and “Rules at a glance” is always there if you forget.','准备好了吗？接下来会重新发牌。每一步都有操作提示，忘了规则也能随时点“快速查看规则”。');
+      $('instruction').textContent=say('At the end of your turn, choose “Continue” to keep playing or “Call Cambio” if you think your total is lowest. Your opponents each get one final turn before everyone reveals their cards.','回合结束时，选「继续」就能接着玩。如果觉得自己的总点数最低，就选「喊 Cambio」。其他玩家各再走一回合，随后大家一起亮牌。');
+      guideList([say('Lowest total wins. Equal totals are a draw.','总点数最低者获胜；相同则平局。'),say('Calling is a guess—you may still have hidden cards.','喊停需要判断，你可能还有未知牌。'),say('Your opponents can call too.','对手也可以喊 Cambio。')]);
+      cue = finished ? say('Your round is complete.', '本局已结束。')
+        : currentState ? say('Your hand is waiting at the table.', '回到牌桌就能继续刚才的对局。')
+        : say('You’ll start with a fresh hand. Open “Rules at a glance” during the game for a refresher.','接下来会重新发牌。游戏中忘了规则，可以随时点「规则速览」。');
     }
     hint(cue);
-    cards.forEach((c,i)=>{c.position=i;});
     $('deck').replaceChildren(card({known:false},drawAction));$('discard').replaceChildren(card(discard));
     $('hand').replaceChildren(...cards.map(c=>card(c,target&&c.position===targetPosition?target:null,step===3&&practice===1&&c.position===1)));
     if(step===2&&practice===0)button(say('Discard the 7','弃掉这张 7'),()=>{practice=1;guide();},true);
     if(step===3&&practice===1)button(say('Snap selected','甩掉选中的牌'),()=>{practice=2;guide();},true);
     if(step>0)button(say('Back','上一步'),()=>{step--;practice=0;guide();});
-    const nextLabels=[say('Try a turn →','试一回合 →'),say('Explore powers →','试试技能 →'),say('Learn to snap →','学习甩牌 →'),say('How to finish →','怎么结束 →'),say('Play Belief Rollout →','挑战 Belief Rollout →')];
-    button(nextLabels[step],()=>{if(step===4)start();else{step++;practice=0;guide();}},complete,!complete);
+    const nextLabels=[say('Try a turn →','试一回合 →'),say('Explore powers →','试试技能 →'),say('Learn to snap →','学习甩牌 →'),say('How to finish →','怎么结束 →'),say('Play the bot →','挑战机器人 →')];
+    if (finished) nextLabels[4] = say('View results →','查看结果 →');
+    else if (currentState) nextLabels[4] = say('Resume round →','继续对局 →');
+    button(nextLabels[step],()=>{if(step===4)openRound();else{step++;practice=0;guide();}},complete,!complete);
     reportSize();
   }
-  function send(event,data={}) {socket.emit(event,{room_code:room?.code,...data});}
+  function setMode(next) {
+    mode = next;
+    $('practice').hidden = mode === 'game';
+    $('live-table').hidden = mode !== 'game';
+    labels();
+  }
+
+  function liveLabels() {
+    $('game-deck-label').textContent = say('Deck','牌堆');
+    $('game-discard-label').textContent = say('Discard','弃牌堆');
+    $('round-title').textContent = say('Round results','本局结果');
+    $('full-game').textContent = say('Play full game ↗','打开完整游戏 ↗');
+    if ($('rules').open) rulesContent();
+  }
+
+  function connecting() {
+    setMode('connecting');
+    resetControls();
+    $('title').textContent = say('Dealing…', '正在发牌…');
+    $('instruction').textContent = say('You vs. Belief Rollout','你对战 Belief Rollout');
+  }
+
+  function openRound() {
+    if (mode !== 'guide') return;
+    step = practice = 0;
+    if (currentState) {
+      setMode('game');
+      if (finished) renderResults(currentState);
+      reportSize();
+    } else if (socket.connected || socket.active) {
+      connecting();
+    } else {
+      start();
+    }
+  }
+
+  function openGuide() {
+    if (mode === 'guide') return;
+    $('rules').close();
+    setMode('guide');
+    guide();
+  }
+
   function start() {
-    notify('cambio-interaction');mode='connecting';resetControls();$('title').textContent=say('Dealing your table…','正在发牌…');$('instruction').textContent=say('Just you and Belief Rollout.','只有你和 Belief Rollout。');
-    if(typeof io!=='function'){fail(say('The table could not connect. Please retry.','无法连接牌桌，请重试。'));return;}
-    socket=io({autoConnect:false});
-    socket.on('connect',()=>{lastReplayPresentation=null;playback.reset();busy=false;room?send('join_room',{name:'You'}):send('create_room',{name:'You'});});
-    socket.on('room_joined',data=>{room=data;if(data.active){mode='game';return;}if(data.players.length===1&&!adding){adding=true;send('add_player',{name:'Belief Rollout',type:'rollout_baseline'});}});
-    socket.on('lobby_state',data=>{room=data;if(!data.active&&data.players.length===2&&!starting){starting=true;send('start_game');}});
-    socket.on('game_started',()=>{mode='game';send('join_game');});
-    socket.on('house_state',data=>playback.receive(data));
-    socket.on('disconnect',()=>{playback.reset();busy=true;if(state){state={...state,peek:null,opening_cards:[]};render();}$('status').textContent=say('Connection lost. Reconnecting to your seat…','连接中断，正在重新连接你的座位…');});
-    socket.on('connect_error',()=>{fail(say('Unable to connect. Retry or open the full game.','无法连接，请重试或打开完整游戏。'));});
-    socket.on('error',data=>{busy=false;if(state)render();$('error').textContent=data.message;if(!state)retryButton();});
-    socket.on('recovery_state',data=>{if(data.bot_error){busy=true;if(state)render();$('error').textContent=say('Belief Rollout is unavailable. This table is paused; no other bot will take its place.','Belief Rollout 暂时不可用，牌桌已暂停，不会替换为其他机器人。');}});
-    socket.on('room_closed',()=>{playback.reset();room=null;state=null;adding=false;starting=false;socket.disconnect();mode='guide';step=0;practice=0;guide();});
+    notify('cambio-interaction');
+    connecting();
+    adding = starting = false;
     socket.connect();
   }
-  function retryButton(){if(!$('retry')){const b=button(say('Retry','重试'),()=>{socket?.disconnect();adding=false;starting=false;start();});b.id='retry';}}
-  function fail(message){$('error').textContent=message;retryButton();}
-  function submit(action) {
-    if(!action||busy||playback.busy||!socket.connected)return;
-    busy=true;send('decision',{decision:{...action,revision:state.revision,round_id:state.round_id}});render();
-  }
-  function action(kind,args=[]) {return state.legal.find(a=>a.kind===kind&&JSON.stringify(a.args)===JSON.stringify(args));}
-  function choose(owner,pos){
-    const p=state.phase;
-    if(p==='action')return submit(action('replace',[pos]));
-    if(p==='peek_own'||p==='peek_other')return submit(action('peek',[owner,pos]));
-    if(p==='snap'){selected=selected.includes(pos)?selected.filter(x=>x!==pos):[...selected,pos];return render();}
-    if(p==='blind_swap'){
-      if(!selected.length){selected=[owner,pos];return render();}
-      if(selected[0]===owner&&selected[1]===pos){selected=[];return render();}
-      const pair=[selected,[owner,pos]].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);return submit(action('swap',pair.flat()));
-    }
-    if(p==='king_target'){if(owner===state.your_index){selected=[pos];return render();}return submit(action('king_peek',[selected[0],owner,pos]));}
-  }
-  function selectable(owner,pos){
-    if(busy||!socket?.connected||helpOpen)return false;
-    const a=state.legal,p=state.phase;
-    if(p==='action')return owner===state.your_index&&!!action('replace',[pos]);
-    if(p==='peek_own'||p==='peek_other')return !!action('peek',[owner,pos]);
-    if(p==='snap')return owner===state.your_index&&(state.snap_targets||state.own_hand.map(c=>c.position)).includes(pos);
-    if(p==='blind_swap')return a.some(x=>x.kind==='swap'&&((x.args[0]===owner&&x.args[1]===pos)||(x.args[2]===owner&&x.args[3]===pos)));
-    if(p==='king_target')return owner===state.your_index?a.some(x=>x.kind==='king_peek'&&x.args[0]===pos):selected.length&&!!action('king_peek',[selected[0],owner,pos]);
-    return false;
-  }
-  function renderHands(s,interactive=true) {
-    const own=s.your_index;
-    const showHand=(cards,owner)=>(cards.length>4?[...cards].sort((a,b)=>{const order=[2,3,4,0,1,5];const index=p=>p<6?order.indexOf(p):p;return index(a.position)-index(b.position);}):cards).map(c=>{
-      const peek=[...(s.opening_cards||[]),...(s.peek||[])].find(p=>p.owner===owner&&p.position===c.position);
-      if(peek)c={...c,...peek,known:true};
-      let mark=s.phase==='snap'?owner===own&&selected.includes(c.position):s.phase==='blind_swap'?selected[0]===owner&&selected[1]===c.position:s.phase==='king_target'?owner===own&&selected[0]===c.position:false;
-      if(s.phase==='king_decide')mark=owner===own?c.position===s.king_targets[0]:owner===s.king_targets[1]&&c.position===s.king_targets[2];
-      return card(c,interactive&&selectable(owner,c.position)?()=>choose(owner,c.position):null,mark);
-    });
-    $('hand').replaceChildren(...showHand(s.own_hand,own));$('opponent').replaceChildren(...showHand(s.opponents[0].cards,s.opponents[0].index));
-    for(const [id,count,capacity] of [['hand',s.own_hand.length,s.hand_capacity||4],['opponent',s.opponents[0].cards.length,s.opponents[0].hand_capacity||4]]){
-      $(id).classList.add('fixed-slots');
-      $(id).classList.toggle('wide-hand',capacity>4);$(id).classList.toggle('scrolling-hand',capacity>6);
-      $(id).tabIndex=capacity>6?0:-1;
-      for(const element of $(id).children){
-        const spot=Number(element.dataset.position);
-        const [row,column]=spot<4?[spot<2?2:1,spot%2+1]:spot<6?[spot===4?1:2,3]:[3+Math.floor((spot-6)/3),(spot-6)%3+1];
-        element.style.gridRow=String(row);element.style.gridColumn=String(column);
-      }
-      $(id).setAttribute('aria-label',`${count} cards${capacity>6?'. Scroll for more.':''}`);
-    }
-  }
-  function render(){
-    if(!state)return;resetControls();$('help').hidden=false;$('help').disabled=playback.busy;
-    const s=state,own=s.your_index;
-    updateCallNotice(s);
-    renderHands(s);
-    $('discard').replaceChildren(card(s.discard_top));$('deck').replaceChildren(card({known:false},action('draw')&&!busy?()=>submit(action('draw')):null));
-    $('deck-label').textContent=say(`Deck · ${s.deck_count}`,`摸牌堆 · ${s.deck_count}`);
-    $('held-wrap').hidden=!s.held;if(s.held)$('held').replaceChildren(card(s.held));
-    $('step').textContent=s.phase==='over'?say('Round complete','本局结束'):s.cambio_called?say('Final turn','最后一回合'):say('Lowest total wins','点数最低者获胜');
-    if(s.phase==='opening'){
-      $('title').textContent=say('Opening peek','开局看牌');
-      $('instruction').textContent=s.opening_pending?say('Remember your bottom two cards.','记住下面两张牌。'):say('Waiting for everyone to be ready…','等待所有玩家准备好…');
-      if(s.opening_pending)button(say('Ready','准备好了'),()=>{if(busy||!socket.connected)return;busy=true;state={...state,opening_cards:[]};render();send('opening_ready',{round_id:s.round_id});},true,busy);
+
+  function showError(message) {
+    if (currentState) {
+      $('table-error').textContent = message;
       return;
     }
-    if(helpOpen){$('title').textContent=say('Rules at a glance','规则速览');$('instruction').textContent=say('Draw from the deck. Replace a card or discard your draw. Only the drawn discard can activate a power. Snap your own matching ranks; each miss reveals the card to everyone, returns it, and adds an unseen penalty card. Then choose whether to call Cambio at the end of your turn.','从摸牌堆取一张牌，换手牌或弃掉。只有弃掉刚摸的牌才能触发技能。可甩掉自己同牌面的牌；每张错误的牌向所有人展示后退回，并加一张未看的罚牌。再在回合结束时决定是否喊 Cambio。');$('guide-extra').textContent=say('7/8: peek yours · 9/10: peek theirs · J/Q: swap · black K: peek both, then optionally swap. A=1, J/Q/black K=10, red K=−1, Joker=0. Others: face value. One final opposing turn after a call.','7/8 看自己 · 9/10 看对方 · J/Q 交换 · 黑 K 看两张再决定是否交换。A=1，J/Q/黑 K=10，红 K=−1，Joker=0，其他按牌面计分。喊停后对方还有一回合。');return;}
-    const instructions={
-      draw:[say('Your turn.','轮到你了。'),say('Click the deck to draw a card.','点击摸牌堆取一张牌。')],
-      action:[say('Keep it or discard it?','留牌，还是弃牌？'),say('Click one of your cards to replace it with your draw, or discard the drawn card.','点击自己的牌，用刚摸的牌替换；也可以弃掉刚摸的牌。')],
-      peek_own:[say('Take a look.','看一张自己的牌。'),say('Click a highlighted card in your hand to reveal it.','点击自己手中亮起的牌，查看牌面。')],
-      peek_other:[say('A little information.','了解对方的牌。'),say('Click a highlighted Belief Rollout card to peek.','点击 Belief Rollout 亮起的牌来查看。')],
-      blind_swap:[say('Trade places.','交换位置。'),selected.length?say('Now choose the second card. Click the first again to cancel.','现在选择第二张牌。再次点击第一张可以取消。'):say('Choose any two cards to swap. Start with a highlighted card.','选择任意两张牌交换。先点一张亮起的牌。')],
-      king_target:[say('Peek before you swap.','先看，再决定。'),selected.length?say('Now select an Belief Rollout card. You will see both before deciding.','再选一张 Belief Rollout 的牌。看过两张后再决定是否交换。'):say('Choose one of your cards, then one of theirs.','先选自己的一张牌，再选对方的一张。')],
-      king_decide:[say('Make the trade?','要交换吗？'),say('Swap the selected pair or keep them where they are.','可以交换选中的两张牌，也可以保持原位。')],
-      snap:[say('A match to shed?','甩掉相同牌面。'),say('Select matching ranks. Each miss is shown to everyone, returns, and adds one unseen card. You can also pass.','选择同牌面手牌。每张错误的牌向所有人展示后退回，并加一张未看的罚牌；也可以跳过。')],
-      call:[say('Ready to call it?','准备喊停了吗？'),say('Call Cambio if you think your total is lowest. Belief Rollout gets one final turn. Or continue playing.','认为自己的点数最低就喊 Cambio。Belief Rollout 还有最后一回合；也可以继续游戏。')]
-    };
-    if(s.phase==='over'){
-      $('title').textContent=s.winners.length>1?say('An even hand.','平局。'):s.winners[0]==='You'?say('You win. Nicely played.','你赢了！'):say('Belief Rollout takes this one.','这局 Belief Rollout 获胜。');
-      $('instruction').textContent=say('All cards are revealed. Lowest total wins.','所有牌已翻开，点数最低者获胜。');
-      s.results.forEach(r=>{const p=document.createElement('p');p.className='score';p.textContent=`${r.name==='You'?say('You','你'):'Belief Rollout'} · ${r.score}`;$('guide-extra').append(p);});
-      button(say('Deal again →','再来一局 →'),()=>{busy=true;send('play_again_same',{round_id:s.round_id});render();},true,busy||!socket.connected);
-      const fullGame=document.createElement('a');
-      fullGame.className='full-game-link';fullGame.href='https://cambio.lucas-zhao.com/';
-      fullGame.target='_blank';fullGame.rel='noopener noreferrer';
-      fullGame.textContent=say('Play the full game ↗','打开完整游戏 ↗');
-      const invite=document.createElement('p');invite.className='full-game-invite';
-      invite.textContent=say('Invite friends, try other bots, and play at your own table.','邀请朋友，挑战其他机器人，在自己的牌桌上畅玩。');
-      $('actions').append(fullGame,invite);
+    $('error').textContent = message;
+    if (!$('retry')) button(say('Retry','重试'), () => {
+      socket.disconnect();
+      start();
+    }).id = 'retry';
+  }
+
+  // Practice uses no room. Once seated, the same client as the multiplayer
+  // table handles all decisions, moves, peeks, results and replay acknowledgements.
+  function presentRound(state, interactive) {
+    presentState(state, interactive);
+    // Wait for the final move and score reveal before releasing this private table.
+    if (!interactive || state.phase !== 'over' || finished) return;
+    finished = true;
+    $('rules').close();
+    $('help').hidden = true;
+    notify('cambio-round', {status:'complete'});
+    if (mode === 'guide') guide();
+    socket.emit('leave_table', {room_code:ROOM_CODE});
+  }
+  playback = new CambioPlayback.Playback({present:presentRound, animate:animateMove, busy:setPlaybackBusy});
+  socket.on('connect', () => {
+    lastReplayPresentation = lastAutoDraw = null;
+    playback.reset();
+    if (ROOM_CODE) socket.emit('join_room', {room_code:ROOM_CODE, name:'You'});
+    else socket.emit('create_room', {name:'You'});
+  });
+  socket.on('room_joined', room => {
+    ROOM_CODE = room.code;
+    PLAYER_ID = room.your_seat;
+    if (!room.active && room.players.length === 1 && !adding) {
+      adding = true;
+      socket.emit('add_player', {room_code:ROOM_CODE, name:'Belief Rollout', type:'rollout_baseline'});
+    }
+  });
+  socket.on('lobby_state', room => {
+    if (!room.active && room.players.length === 2 && !starting) {
+      starting = true;
+      socket.emit('start_game', {room_code:ROOM_CODE});
+    }
+  });
+  socket.on('game_started', () => socket.emit('join_game', {room_code:ROOM_CODE}));
+  socket.on('house_state', state => {
+    if (finished) return;
+    if (!currentState) notify('cambio-round', {status:'active'});
+    if (mode === 'connecting') setMode('game');
+    $('table-error').textContent = '';
+    playback.receive(state);
+  });
+  socket.on('disconnect', () => {
+    if (finished) return;
+    pendingSubmission = true;
+    playback.reset();
+    if (!currentState) return;
+    presentState({...currentState, peek:null, opening_cards:[]}, false);
+    showError(say('Connection lost. Reconnecting to your seat…','连接中断，正在重新连接你的座位…'));
+  });
+  socket.on('connect_error', () => showError(say('Unable to connect. Retry or open the full game.','无法连接，请重试或打开完整游戏。')));
+  socket.on('error', data => {
+    if (currentState && !playback.busy) presentState(currentState, true);
+    showError(data.message);
+  });
+  socket.on('recovery_state', data => {
+    if (!data.bot_error) return;
+    pendingSubmission = true;
+    setPlaybackBusy(true);
+    showError(say('Belief Rollout is unavailable. This table is paused.','Belief Rollout 暂时不可用，牌桌已暂停。'));
+  });
+  socket.on('room_closed', () => {
+    ROOM_CODE = PLAYER_ID = null;
+    if (finished) {
+      socket.disconnect();
       return;
     }
-    if(!s.legal.length){$('title').textContent=say('Across the table…','对方正在思考…');$('instruction').textContent=say('Belief Rollout is making its move. Watch for cards that change or become known.','Belief Rollout 正在行动，留意换位或变得已知的牌。');return;}
-    const info=instructions[s.phase]||[say('Your move','轮到你'),say('Choose an action.','选择操作。')];$('title').textContent=info[0];$('instruction').textContent=info[1];
-    const controls=[['draw','Draw','摸牌'],['discard','Discard draw','弃掉新牌'],['skip_power','Skip power','跳过技能'],['confirm_swap','Swap','交换'],['keep','Keep','保留'],['continue','Continue','继续'],['call','Call Cambio','喊 Cambio']];
-    controls.forEach(([kind,en,zh])=>{const a=action(kind);if(a)button(say(en,zh),()=>submit(a),['draw','confirm_swap','continue'].includes(kind),busy);});
-    if(s.phase==='snap'){
-      button(say('Pass','跳过'),()=>submit(action('snap')),false,busy);
-      const a={kind:'snap',args:[...selected].sort((a,b)=>a-b)};button(say('Snap selected','甩掉选中的牌'),()=>submit(a),true,busy||!selected.length);
+    currentState = null;
+    notify('cambio-round', {status:'idle'});
+    socket.disconnect();
+    playback.reset();
+    clearCardClickHandlers();
+    $('rules').close();
+    step = practice = 0;
+    setMode('guide');
+    guide();
+  });
+
+  // A modal leaves the active hand and selection untouched.
+  $('help').onclick = () => {
+    rulesContent();
+    $('rules').showModal();
+    $('rules-body').scrollTop = 0;
+  };
+  window.addEventListener('message', event => {
+    if (event.source !== parent || event.origin !== parentOrigin) return;
+    if (event.data?.type === 'cambio-open') {
+      if (event.data.view === 'round') openRound();
+      if (event.data.view === 'guide') openGuide();
+      return;
     }
-    if(busy)$('status').textContent=say('Playing your move…','正在执行…');
-  }
-  $('help').onclick=()=>{helpOpen=!helpOpen;render();};
+    if (event.data?.type === 'cambio-measure') {
+      reportedHeight = 0;
+      reportSize();
+      return;
+    }
+    if (event.data?.type !== 'cambio-language') return;
+    const next = event.data.lang === 'zh' ? 'zh' : 'en';
+    if (lang === next) return;
+    lang = next;
+    labels();
+    if (mode === 'guide') guide();
+    else if (mode === 'connecting') connecting();
+    else if (finished) {
+      $('turn-indicator').textContent = say('Round complete','本局结束');
+      renderResults(currentState);
+    } else if (currentState && !playback.busy && !pendingSubmission) presentState(currentState, true);
+    reportSize();
+  });
   document.addEventListener('pointerdown',()=>notify('cambio-interaction'));
   document.addEventListener('keydown',()=>notify('cambio-interaction'));
-  window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==parentOrigin)return;if(e.data?.type==='cambio-measure'){reportedHeight=0;reportSize();return;}if(e.data?.type!=='cambio-language')return;lang=e.data.lang==='zh'?'zh':'en';mode==='guide'?guide():state?render():labels();if(playback.busy)showMotion();reportSize();});
   let sizeFrame = 0, reportedHeight = 0;
   function reportSize() {
     clearTimeout(sizeFrame);
@@ -283,5 +341,7 @@
   widgetResizeObserver.observe($('widget'));
   window.addEventListener('resize', reportSize);
   reportSize();
-  guide();notify('cambio-ready');
+  if (options.get('play') === '1') start();
+  else guide();
+  notify('cambio-ready');
 })();
