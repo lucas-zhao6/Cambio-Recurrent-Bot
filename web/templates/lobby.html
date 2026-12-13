@@ -34,7 +34,16 @@
                 <div id="player-list" class="player-list"></div>
                 <form id="bot-form" class="add-player-form hidden">
                     <label class="lobby-field" for="player-name">Bot name<input id="player-name" maxlength="20" value="Robin"></label>
-                    <label class="lobby-field" for="player-type">Bot style<select id="player-type"><option value="opd_student_v15" selected>OPD student · default · ★★★★★</option><option value="rollout_baseline">Belief Rollout{% if mobile_preview %} · ⭐⭐⭐⭐{% endif %}</option><option value="tree">Tree Search{% if mobile_preview %} · ⭐⭐⭐{% endif %}</option><option value="balanced">Base (balanced){% if mobile_preview %} · ⭐⭐{% endif %}</option><option value="aggressive">Base (aggressive){% if mobile_preview %} · ⭐⭐{% endif %}</option><option value="cautious">Base (cautious){% if mobile_preview %} · ⭐⭐{% endif %}</option></select></label>
+                    <label class="lobby-field" for="player-type">Bot style
+                        <select id="player-type">
+                            <option value="opd_student_v15" selected>OPD student · 5 stars</option>
+                            <option value="rollout_baseline">Belief Rollout · 4 stars</option>
+                            <option value="tree">Tree Search · 3 stars</option>
+                            <option value="balanced">Base (balanced) · 2 stars</option>
+                            <option value="aggressive">Base (aggressive) · 2 stars</option>
+                            <option value="cautious">Base (cautious) · 2 stars</option>
+                        </select>
+                    </label>
                     <button id="add-btn" type="submit">Add a bot</button>
                 </form>
                 <p class="privacy-note">Connection policy: after 30 seconds offline, the host may choose temporary bot cover for a player. Returning players reclaim their seats. If the host disconnects, another player may choose to take over hosting after 30 seconds. Nothing changes automatically.</p><div id="lobby-recovery" class="privacy-note" role="status"></div><div class="lobby-actions"><button id="start-btn" disabled>Deal the cards</button><p id="lobby-msg" class="lobby-msg"></p><button id="leave-btn" class="btn btn-muted" type="button">Leave table</button></div>

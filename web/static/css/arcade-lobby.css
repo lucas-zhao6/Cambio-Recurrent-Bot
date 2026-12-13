@@ -59,7 +59,7 @@
 .lobby-help p { margin-top: 8px; }
 .lobby-content .privacy-note,.lobby-msg,.student-note,.invite-link-details,.lobby-content #seat-count { color: #535e52; }
 .lobby-content #error-msg { color: #9f322a; }
-.lobby-content #room-panel { display: grid; gap: 14px; }
+.lobby-content #room-panel { display: grid; gap: 14px; container-type: inline-size; }
 .invite-box { padding: 10px 12px; background: #243f40; color: var(--cream); border-radius: 5px; }
 .invite-box .panel-eyebrow { color: #c0d5c9; font: 600 10px/1 var(--body); letter-spacing: .08em; }
 .invite-box #invite-code { margin: 4px 0 0; color: #ffd583; letter-spacing: .08em; font: 400 32px/1 var(--display); }
@@ -73,7 +73,11 @@
 .lobby-content .remove-btn { color: #883c34; background: transparent; box-shadow: none; }
 .lobby-room-settings { gap: 8px; }
 .lobby-room-settings .card-visibility-control { color: #33463d; font-size: 12px; }
-.lobby-content .add-player-form { border-top: 1px solid #b9b19d; padding: 14px 0 0; gap: 8px; }
+.lobby-content .add-player-form { grid-template-columns: minmax(0, 1fr); border-top: 1px solid #b9b19d; padding: 14px 0 0; gap: 8px; }
+/* Leave room for the longest bot label and the native select arrow. */
+@container (min-width: 380px) {
+  .lobby-content .add-player-form { grid-template-columns: minmax(0, 1fr) minmax(252px, 1.2fr); }
+}
 #add-btn { margin: 0; }
 .lobby-content .lobby-actions { padding-top: 12px; border-color: #b9b19d; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
 .lobby-actions #leave-btn { margin: 0; grid-column: 2; grid-row: 1; min-height: 42px; font-size: 19px; }

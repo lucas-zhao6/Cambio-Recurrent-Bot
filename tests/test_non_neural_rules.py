@@ -89,4 +89,4 @@ def test_opd_stale_transport_selection_is_rejected(server,monkeypatch):
     assert list(room.manager.lobby_players)==before
     html=alice.http.get('/',base_url='https://cambio.lucas-zhao.com').get_data(as_text=True)
     assert 'value="distilled_student"' not in html
-    assert 'value="opd_student_v15" selected' in html
+    assert 'value="opd_student_v15" selected>OPD student · 5 stars</option>' in html

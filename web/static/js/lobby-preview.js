@@ -4,8 +4,7 @@
  document.querySelector('.lobby-container').append(info);
  document.querySelectorAll('.privacy-note:not(#lobby-recovery)').forEach(p=>p.hidden=true);
  const linkDetails=document.querySelector('.invite-link-details');
- const labels={opd_student_v15:'OPD student · default · 5 stars',rollout_baseline:'Belief Rollout · 4 stars',tree:'Tree Search · 3 stars',balanced:'Base (balanced) · 2 stars',aggressive:'Base (aggressive) · 2 stars',cautious:'Base (cautious) · 2 stars'};
- for(const option of $('player-type').options) if(labels[option.value]) option.textContent=labels[option.value];
+ const labels=Object.fromEntries([...$('player-type').options].map(option=>[option.value,option.label]));
  const markRoom=data=>{
   document.body.classList.add('seated-lobby');document.body.classList.toggle('full-lobby',data.players.length===6);
   $('player-list').setAttribute('role','list');
