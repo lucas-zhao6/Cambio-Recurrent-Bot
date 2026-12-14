@@ -70,7 +70,7 @@ def test_native_policy_handles_complete_drawable_exhaustion(kind):
 
 
 def test_v13_student_rejected_without_substitution():
-    assert set(BOT_TYPES)==set(KINDS)|{'opd_student_v15'}
+    assert set(BOT_TYPES)==set(KINDS)|{'opd_student_v15', 'timing_teacher'}
     m=HouseManager(Socket());m.add_lobby_player('a','A','human')
     with pytest.raises(ValueError,match='legacy v1.3 student'):m.add_lobby_player('b','OPD','distilled_student')
     assert len(m.lobby_players)==1

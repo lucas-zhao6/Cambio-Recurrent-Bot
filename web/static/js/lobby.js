@@ -1,5 +1,10 @@
 const socket = io();
 let room = null;
+const botLabels = {
+    rollout_baseline: 'Belief Rollout',
+    opd_student_v15: 'OPD student',
+    timing_teacher: 'Timing teacher'
+};
 const $ = id => document.getElementById(id);
 $('your-name').value = localStorage.getItem('cambio-name') || '';
 function name() { const value = $('your-name').value.trim(); localStorage.setItem('cambio-name', value); return value; }
@@ -40,7 +45,7 @@ socket.on('lobby_state', data => {
         const avatar = document.createElement('span'); avatar.className = 'seat-avatar'; avatar.textContent = index + 1;
         const details = document.createElement('div'); details.className = 'seat-details';
         const label = document.createElement('span'); label.className = 'player-name'; label.append(CambioPlayers.label(p.name, p.wins));
-        const type = document.createElement('span'); type.className = 'player-type'; type.textContent = p.type === 'human' ? `${p.id === data.your_seat ? 'You · ' : ''}${p.host ? 'Host · ' : ''}${p.connected ? '● Connected' : '○ Reconnecting · Seat reserved'}` : `Bot · ${p.type === 'rollout_baseline' ? 'Belief Rollout' : p.type === 'opd_student_v15' ? 'OPD student' : p.type}`;
+        const type = document.createElement('span'); type.className = 'player-type'; type.textContent = p.type === 'human' ? `${p.id === data.your_seat ? 'You · ' : ''}${p.host ? 'Host · ' : ''}${p.connected ? '● Connected' : '○ Reconnecting · Seat reserved'}` : `Bot · ${botLabels[p.type] || p.type}`;
         details.append(label, type); row.append(avatar, details);
         if (data.is_host && (p.type !== 'human' || !p.connected)) {
             const remove = document.createElement('button'); remove.className = 'remove-btn'; remove.textContent = '×'; remove.setAttribute('aria-label', `Remove ${p.name}`); remove.onclick = () => send('remove_player', {player_id:p.id}); row.append(remove);

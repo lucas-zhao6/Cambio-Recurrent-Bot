@@ -8,7 +8,7 @@ from distillation.inference import Network, Seat
 
 BOT_TYPE = 'opd_student_v15'
 CHECKPOINT = Path(__file__).resolve().parents[1] / 'distillation' / 'student-v15.npz'
-CHECKPOINT_SHA256 = '8ce666529f65ee147f2a3405098c46d06dee32765f23a05221a5c354988c2ac2'
+CHECKPOINT_SHA256 = '5a11749a417cfb815547772b295327d52487f3a7922e2a40d6d1c18fabbb2ca1'
 
 
 class StudentUnavailable(ValueError):

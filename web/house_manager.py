@@ -9,6 +9,7 @@ from custom_game.engine import Action, Game
 from custom_game.policies import HeuristicAgent
 from custom_game.rollout_baseline import RolloutAgent
 from custom_game.rollout import POMCPAgent
+from custom_game.timing import BOT_TYPE as TEACHER_TYPE, TimingTeacher
 from web.student_policy import BOT_TYPE as STUDENT_TYPE, StudentPolicy, StudentUnavailable
 from web.replays import ReplayRecorder
 from web.hand_slots import HandSlots
@@ -16,7 +17,7 @@ from web.hand_slots import HandSlots
 # Bound CPU work across rooms while keeping every socket handler responsive.
 BOT_SLOTS = threading.BoundedSemaphore(2)
 
-BOT_TYPES = (STUDENT_TYPE,'rollout_baseline','tree','balanced','aggressive','cautious')
+BOT_TYPES = (STUDENT_TYPE,TEACHER_TYPE,'rollout_baseline','tree','balanced','aggressive','cautious')
 RETIRED_BOT_TYPES = ('base','smart','bayesian','bayesian_v2','rollout','disruptive')
 RETIRED_BOT_MESSAGE = ('This legacy bot type is retired for the current rules. '
                        'Choose a supported bot; no bot was substituted.')
@@ -101,10 +102,16 @@ class HouseManager:
             for i,info in enumerate(participants.values()):
                 kind=info['type']
                 if kind=='human': continue
-                policies[i]=(StudentPolicy(i,len(participants)) if kind==STUDENT_TYPE else
-                             RolloutAgent() if kind=='rollout_baseline' else
-                             POMCPAgent() if kind=='tree' else
-                             HeuristicAgent(kind))
+                if kind == STUDENT_TYPE:
+                    policies[i] = StudentPolicy(i, len(participants))
+                elif kind == TEACHER_TYPE:
+                    policies[i] = TimingTeacher(i, len(participants))
+                elif kind == 'rollout_baseline':
+                    policies[i] = RolloutAgent()
+                elif kind == 'tree':
+                    policies[i] = POMCPAgent()
+                else:
+                    policies[i] = HeuristicAgent(kind)
             game=Game(tuple(p['name'] for p in participants.values()))
             self.replay.finish('abandoned')
             self.lobby_players=participants
