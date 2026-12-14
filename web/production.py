@@ -56,8 +56,6 @@ def configure(app, socketio, registry, *, environ=None, warm_student=True):
     # Fail the health check before a bad checkpoint can take traffic.
     if warm_student:
         from web.student_policy import CHECKPOINT_SHA256, load_model
-        from custom_game.timing import warm_up
         load_model()
-        warm_up()
         app.config['CAMBIO_STUDENT_SHA256'] = CHECKPOINT_SHA256
     return config

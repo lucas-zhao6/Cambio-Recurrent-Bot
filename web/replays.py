@@ -35,8 +35,7 @@ def encode(value):
 
 @lru_cache(maxsize=1)
 def source_hashes():
-    sources = sorted({*ROOT.glob('custom_game/*.py'),
-                      *ROOT.glob('custom_game/timing/*.py'), *ROOT.glob('custom_game/timing/*.so'), *ROOT.glob('agents/*.py'),
+    sources = sorted({*ROOT.glob('custom_game/*.py'), *ROOT.glob('agents/*.py'),
                       *ROOT.glob('distillation/*.py'), *ROOT.glob('web/*.py'),
                       *ROOT.glob('web/static/js/*.js'), *ROOT.glob('web/static/embed/*.js')})
     return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}

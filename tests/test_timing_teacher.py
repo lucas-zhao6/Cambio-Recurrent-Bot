@@ -1,30 +1,18 @@
-"""Production contracts for the optional v1.5 timing teacher."""
+"""Offline checks for the v1.5 timing teacher."""
 
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
 from custom_game.engine import Action, Game
-from custom_game.timing import BOT_TYPE, TimingTeacher, warm_up, weights
-from tests.visibility_support import Client, errors, server
+from custom_game.timing import TimingTeacher, warm_up, weights
 from web.student_policy import StudentPolicy
 
 
-def test_lobby_offers_teacher_but_default_and_widget_stay_student(server, monkeypatch):
-    client = Client(server)
-    room = client.create()
-    monkeypatch.setattr(room.manager, "_launch", lambda: None)
-    page = client.http.get("/").get_data(as_text=True)
-    assert '<option value="timing_teacher">Timing teacher · 5 stars</option>' in page
-    assert '<option value="opd_student_v15" selected>' in page
-    embed = Path("web/static/embed/table.js").read_text()
-    assert "type:'opd_student_v15'" in embed and BOT_TYPE not in embed
-    assert not errors(client.send("add_player", name="Robin"))
-    assert not errors(client.send("add_player", name="Finch", type=BOT_TYPE))
-    assert not errors(client.send("start_game"))
-    assert isinstance(room.manager.policies[1], StudentPolicy)
-    assert isinstance(room.manager.policies[2], TimingTeacher)
+pytestmark = pytest.mark.skipif(
+    not (weights.ROOT / "roll.so").is_file(),
+    reason="Compile the optional offline timing teacher to run its simulations",
+)
 
 
 def test_teacher_weights_and_seat_isolation():

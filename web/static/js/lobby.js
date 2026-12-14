@@ -2,8 +2,7 @@ const socket = io();
 let room = null;
 const botLabels = {
     rollout_baseline: 'Belief Rollout',
-    opd_student_v15: 'OPD student',
-    timing_teacher: 'Timing teacher'
+    opd_student_v15: 'OPD student'
 };
 const $ = id => document.getElementById(id);
 $('your-name').value = localStorage.getItem('cambio-name') || '';

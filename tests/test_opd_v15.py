@@ -1,4 +1,5 @@
 import hashlib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -8,6 +9,14 @@ from web.student_policy import BOT_TYPE, CHECKPOINT, CHECKPOINT_SHA256, StudentP
 from web.production import PUBLIC_BOT_TYPES
 from web.house_manager import BOT_TYPES
 from tests.visibility_support import Client, arranged, errors, server
+
+
+def test_live_lobby_and_widget_use_student_only_for_opd(server):
+    page = Client(server).http.get("/").get_data(as_text=True)
+    assert 'value="opd_student_v15" selected>OPD student · 5 stars' in page
+    assert 'timing_teacher' not in page and 'Timing teacher' not in page
+    embed = Path('web/static/embed/table.js').read_text()
+    assert "type:'opd_student_v15'" in embed and 'timing_teacher' not in embed
 
 
 def test_default_transport_and_shared_parameters(server, monkeypatch):

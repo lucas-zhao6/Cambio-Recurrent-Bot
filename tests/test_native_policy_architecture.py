@@ -140,7 +140,7 @@ def test_sampled_engine_parity_public_snap_compaction_and_exhaustion(case):
             assert sampled.observation(p,False).at(0,i) is None
 
 
-@pytest.mark.parametrize('kind',('base','smart','bayesian','bayesian_v2','rollout','disruptive'))
+@pytest.mark.parametrize('kind',('base','smart','bayesian','bayesian_v2','rollout','disruptive','timing_teacher'))
 def test_retired_backend_types_are_explicit_and_never_reinterpreted(kind):
     from web.house_manager import HouseManager,BOT_TYPES
     from tests.visibility_support import Socket
@@ -156,7 +156,7 @@ def test_retired_backend_types_are_explicit_and_never_reinterpreted(kind):
 
 from tests.visibility_support import server,table,errors
 
-@pytest.mark.parametrize('kind',('base','smart','bayesian','bayesian_v2','rollout','disruptive'))
+@pytest.mark.parametrize('kind',('base','smart','bayesian','bayesian_v2','rollout','disruptive','timing_teacher'))
 def test_retired_identifiers_rejected_at_socket_boundary(server,monkeypatch,kind):
     room,alice,bob=table(server,monkeypatch)
     room.manager.game_active=False
