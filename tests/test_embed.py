@@ -47,6 +47,8 @@ def test_tutorial_and_room_share_the_gameplay_client():
     html = app.test_client().get('/embed', base_url=BASE).get_data(as_text=True)
     for name in ('house-playback', 'house', 'card-preview', 'table-preview'):
         assert html.count(f'src="/static/js/{name}.js"') == 1
+    assert html.index('/static/js/tutorial.js') < html.index('/embed-assets/table.js')
+    assert '/static/css/arcade-shell.css' in html
     assert '/embed-assets/motion.js' not in html
     assert '/embed-assets/playback.js' not in html
 

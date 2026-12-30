@@ -11,7 +11,7 @@ h1, h2, p, dl, dd { margin: 0; }
   margin: auto;
 }
 .play-table { padding: 12px clamp(12px, 3vw, 24px) 22px; }
-.table-heading, .seat, .piles, .player-zone, .decision, #actions {
+.table-heading, .seat, .piles, .player-zone, #actions {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -64,20 +64,13 @@ h1, h2, p, dl, dd { margin: 0; }
 .card.playable:hover { transform: translateY(-2px); }
 .controls { width: min(100%, 240px); min-width: 0; overflow-wrap: anywhere; }
 .controls p { font-size: 14px; line-height: 1.4; }
-.decision { justify-content: flex-start; gap: 10px; margin-top: 9px; }
 #held-wrap { --card-width: var(--pile-width); flex: none; }
-#held-label { display: none; }
 #actions { gap: 8px; flex-wrap: wrap; margin-top: 13px; }
 #actions:empty, .controls p:empty { display: none; }
 #actions button { flex: 1 1 auto; min-height: 40px; text-align: center; text-decoration: none; }
 #actions button:disabled { opacity: .55; }
 .controls :is(.status,.error), #guide-extra:not(:empty) { font-size: 13px; line-height: 1.45; margin-top: 9px; }
-.tutorial .controls { width: min(100%, 360px); }
-.guide-list { margin: 6px 0; padding-left: 18px; }
 .call-notice { padding: 8px 12px; margin-block: 8px; border-radius: 4px; text-align: center; font-size: 13px; }
-#widget.connecting :is(.opponent,.piles,.seat,.table-heading) { display: none; }
-#widget.connecting .player-zone { min-height: 260px; text-align: center; }
-#widget.connecting .decision { justify-content: center; }
 
 /* Keep the table and its controls mounted while the rules have focus. */
 #rules { width: min(620px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 16px; }
@@ -92,18 +85,13 @@ h1, h2, p, dl, dd { margin: 0; }
   .tutorial #hand :is([data-position="0"], [data-position="1"]) { grid-row: 2; }
 }
 @media (max-width: 520px) {
-  .tutorial .player-zone { flex-direction: column; }
   .tutorial .hand { grid-template-columns: none; grid-template-rows: auto; grid-auto-columns: var(--card-width); grid-auto-flow: column; }
-  .tutorial #actions button { width: auto; min-height: 44px; padding-inline: 7px; }
-  .tutorial .piles { margin-block: 10px; }
 }
 @media (max-width: 460px) {
   .play-table { padding: 9px 11px 16px; }
   .piles { margin: 14px auto; }
   .player-zone { gap: 10px; }
   .controls p, #guide-extra:not(:empty) { font-size: 13px; }
-  .decision { flex-wrap: wrap; gap: 6px; }
-  .decision p { flex: 1 1 95px; }
   :is(.hand,.hand-grid,.opp-hand-grid) { --gap: 5px; }
   #actions { gap: 7px; margin-top: 10px; }
   #actions button { width: 100%; }
@@ -134,7 +122,8 @@ h1, h2, p, dl, dd { margin: 0; }
   margin-bottom: 3px;
 }
 #live-table .player-name-line { display: flex; justify-content: center; }
-#live-table .player-wins { margin-inline-start: 3px; }
+/* Each private demo lasts one round, so there is no prior win tally. */
+#live-table .player-wins { display: none; }
 #live-table .opp-card-count, #live-table .own-hand-count { display: block; font-size: 10px; font-weight: 400; }
 #live-table .table-center .card { width: var(--pile-width); }
 #live-table .player-zone { min-height: 161px; }

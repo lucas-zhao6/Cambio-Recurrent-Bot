@@ -1,6 +1,7 @@
 /* A seat stays mounted while names, connection status and host controls change.
    Each 160 x 200 canvas has its lens at (80,150), on the table rail. */
 const SeatProjector = (() => {
+    const deck = document.currentScript?.dataset.deck || '/static/arcade/deck/';
     const portraits = ['hearts-k', 'clubs-q', 'spades-j', 'diamonds-q', 'clubs-j', 'joker'];
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const surfaces = new Map();
@@ -153,7 +154,7 @@ const SeatProjector = (() => {
     function texture(index) {
         if (!textures.has(index)) {
             const img = new Image();
-            img.src = '/static/arcade/deck/' + portraits[index] + '.webp';
+            img.src = deck + portraits[index] + '.webp';
             textures.set(index, img.decode().then(()=>foil(img,index)));
         }
         return textures.get(index);
@@ -281,7 +282,7 @@ const SeatProjector = (() => {
 
             const fallback = () => {
                 if (this.id !== player.id) return;
-                this.canvas.style.backgroundImage = 'url(/static/arcade/deck/'+portraits[player.portrait]+'.webp)';
+                this.canvas.style.backgroundImage = 'url('+deck+portraits[player.portrait]+'.webp)';
             };
             if (!this.g) return fallback();
             texture(player.portrait).then(art => {

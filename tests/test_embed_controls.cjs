@@ -3,13 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const sources = ['js/house.js', 'embed/table.js'].map(file => fs.readFileSync('web/static/'+file,'utf8'));
+const sources = ['js/house.js', 'js/tutorial.js', 'embed/table.js'].map(file => fs.readFileSync('web/static/'+file,'utf8'));
 
 function fixture(search) {
   const nodes = new Map(), sent = [], handlers = {}, events = {}, posts = [];
   function element() {
     return {
       children: [], style: {}, dataset: {}, classList: {add(){}, remove(){}, toggle(){}},
+      get firstChild() { return this.children[0]; },
       set innerHTML(html) { this.html = html; this.children = []; },
       appendChild(child) { this.children.push(child); },
       addEventListener(type, callback) { this['on'+type] = callback; },
@@ -35,7 +36,7 @@ function fixture(search) {
   const context = {
     document: {
       body:{classList:{contains:cls=>cls==='embed-arcade'}},
-      getElementById:get, createElement:element, documentElement:{}, addEventListener(){},
+      getElementById:id=>id === "solo" ? null : get(id), createElement:element, documentElement:{}, addEventListener(){},
       querySelectorAll:sel=>sel==='#your-hand .card' ? get('your-hand').children : [],
       querySelector:sel=>get('your-hand').children.find(c=>sel.includes('data-position="'+c.dataset.position+'"'))
     },
@@ -194,4 +195,17 @@ test('direct play and the tutorial request the v1.5 student', () => {
     assert.equal(added[0].data.name,'OPD student');
     assert.equal(added[0].data.type,'opd_student_v15');
   }
+});
+
+
+test('the portfolio tutorial shares the game lessons and keeps Chinese instructions', () => {
+  const {get, sent} = fixture('?lang=zh');
+  assert.equal(get('title').textContent, '点数越少越好');
+  assert.equal(get('guide-extra').children[0].children.length, 10);
+  get('actions').children[0].onclick();
+  assert.equal(get('deck').firstChild['aria-label'], '从牌堆摸牌');
+  get('deck').firstChild.onclick();
+  assert.equal(get('held-wrap').hidden, false);
+  assert.match(get('instruction').textContent, /你摸到了 3/);
+  assert.equal(sent.length, 0);
 });

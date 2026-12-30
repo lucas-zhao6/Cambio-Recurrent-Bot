@@ -1,24 +1,110 @@
-/* Palette, felt, artwork, type and buttons come from the full table styles. */
-html:has(.embed-arcade), body.embed-arcade { background: #102a2b; }
-.game-body.embed-arcade .play-table { box-shadow: inset 0 0 0 3px #122f2c; }
+/* Portfolio table. The shell, cards, motion and decisions come from live play. */
+html:has(.embed-arcade), body.embed-arcade { background: #0b272b; }
+.game-body.embed-arcade .play-table {
+  background: radial-gradient(ellipse at 50% 42%, #176354cd, #103f3bee 78%, #092729), #124c47 url('/static/arcade/marble.webp') center / cover;
+  border: 2px solid #ceab6c;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 4px #09292f, inset 0 0 0 5px #dab45c70;
+}
 .embed-arcade .table-heading { align-items: center; }
-.embed-arcade .turn-indicator { font-family: var(--body); letter-spacing: 0; }
-.embed-arcade #help { color: var(--cream); font: 500 13px/1.3 var(--body); }
-.embed-arcade .player-wins { color: #d9e7cf; }
-.embed-arcade .piles::before, .embed-arcade .piles::after { background: #85ad9055; }
+.embed-arcade .table-heading .turn-indicator, .embed-arcade #help { font: 400 19px/1 var(--display); letter-spacing: 0; }
+.embed-arcade #help { color: var(--cream); min-height: 40px; text-decoration-color: #95cbb5; }
+.embed-arcade .piles::before, .embed-arcade .piles::after { background: #f0cf835c; }
+.embed-arcade .piles .pile-label { text-transform: none; font: 17px/1 var(--display); letter-spacing: 0; }
 .embed-arcade .card { border: 0; border-radius: 5%; }
-.embed-arcade .card.empty { color: #dde7d9; }
-.embed-arcade .card.playable { box-shadow: 0 0 0 2px var(--amber); }
+.embed-arcade .card.empty { color: #dde7d9; font: 15px/1 var(--display); }
+.embed-arcade .card.playable { outline: 2px solid var(--amber); outline-offset: 2px; filter: drop-shadow(0 0 7px #ffcf73); }
 .embed-arcade .card.selected { box-shadow: 0 0 0 3px #f39668; }
+.embed-arcade .card.playable:focus-visible { outline: 4px double #ffde9d; }
 .embed-arcade .controls { color: #e5eddc; }
 .embed-arcade .player-zone .phase-title { font-size: clamp(24px, 5vw, 34px); }
 .embed-arcade .player-zone .btn { padding: 7px 10px; font-size: clamp(19px, 4vw, 22px); }
 .embed-arcade .status { color: #bad4bf; }
 .embed-arcade .error { color: #ffb798; }
 .embed-arcade .card-clickable:hover,.embed-arcade .card-selected { transform: none !important; }
+#live-table { padding-block: 12px 15px; }
+#live-table .deck-card, #deck .card { box-shadow: 1px 2px #e1c38a, 2px 4px #172433, 3px 5px #cca05a; }
+#live-table :is(.opponent-name,.your-label) { font: 400 20px/1 var(--display); }
+#live-table :is(.opp-card-count,.own-hand-count) { font: 500 12px/1.2 var(--body); }
 #rules { color: #e5eddc; background: var(--panel); border: 1px solid #70937c; border-radius: 8px; }
-#rules::backdrop { background: #061819c9; }
 #rules h2 { color: var(--cream); font: 400 28px/1 var(--display); }
 #rules dt { color: var(--amber); }
-:lang(zh) :is(#rules h2, .player-zone .phase-title) { font: 650 20px/1.25 var(--body); }
-:lang(zh) :is(.player-zone .btn, #rules-close) { font: 600 15px/1.35 var(--body); }
+#rules-body { padding-left: 4px; }
+
+/* Keep the entire practice hand together, with a separate, compact lesson. */
+#practice {
+  display: grid;
+  grid-template-columns: minmax(212px, 42%) 1fr;
+  align-items: center;
+  padding: 0 18px 17px 11px;
+  gap: clamp(15px, 3vw, 26px);
+}
+.practice-felt {
+  position: relative;
+  display: grid;
+  align-content: space-evenly;
+  align-self: stretch;
+  gap: 12px;
+  padding: 15px 10px;
+}
+.practice-felt .inlay { display: block; inset: 10px; }
+.practice-felt .inlay i { width: 30px; }
+.practice-felt .seat { gap: 0; }
+.practice-felt .seat-label { font: 400 19px/1 var(--display); }
+.practice-felt #hand { --card-width: clamp(39px, 6.7vw, 53px); }
+.practice-felt #opponent { --card-width: clamp(33px, 5.6vw, 42px); }
+.practice-felt .piles { gap: clamp(12px, 2.7vw, 22px); margin: 0; }
+.practice-felt .piles::before, .practice-felt .piles::after { display: none; }
+.practice-felt .piles > div { flex-direction: column; gap: 9px; }
+.practice-felt #held-label { display: block; color: var(--amber); }
+#held .card { animation: reveal-draw 230ms ease-out; }
+@keyframes reveal-draw { from { transform: perspective(480px) rotateY(86deg); } }
+#practice .lesson { width: 100%; }
+.progress { display: flex; align-items: center; justify-content: space-between; color: var(--amber); font: 20px/1 var(--display); }
+.progress div { display: flex; gap: 8px; }
+.progress i { width: 8px; height: 8px; border: 1px solid #92aa99; transform: rotate(45deg); }
+.progress i.lit { background: var(--amber); border-color: var(--amber); }
+#practice h1 { margin-block: 13px 8px; font: 400 clamp(29px, 5vw, 36px)/.96 var(--display); color: var(--cream); }
+#practice .lesson p { font: 500 15px/1.38 var(--body); }
+#practice #guide-extra p { font-size: 14px; color: #bad9c9; }
+#guide-extra dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 5px 14px;
+  margin-block: 13px;
+  padding-block: 10px;
+  border-block: 1px solid #99cabe4a;
+}
+#guide-extra dt { font: 19px/1 var(--display); color: var(--amber); }
+#guide-extra dd { color: var(--cream); font: 500 14px/1.3 var(--body); }
+#guide-extra .values dd { text-align: end; }
+#actions { gap: 9px; }
+#actions .btn { min-height: 44px; padding: 7px 11px; font-size: 21px; width: auto; }
+#actions .primary { order: 1; flex-grow: 3; }
+#widget.connecting #practice { display: block; padding: 50px 20px; text-align: center; }
+#widget.connecting :is(.practice-felt, .progress) { display: none; }
+#widget.connecting #actions { max-width: 260px; margin-inline: auto; }
+@media (max-width: 520px) {
+  #practice { grid-template-columns: 1fr; padding: 0 13px 19px; gap: 12px; }
+  .practice-felt { padding: 10px; gap: 5px; }
+  .practice-felt .inlay i { width: 24px; }
+  .practice-felt .seat-label { font-size: 17px; }
+  .practice-felt .piles { gap: 12px; margin-block: 2px 4px; }
+  .practice-felt .piles > div { gap: 7px; }
+  .practice-felt #hand { --card-width: clamp(40px, 12vw, 50px); }
+  .practice-felt #opponent { --card-width: 30px; }
+  #practice h1 { margin-block: 8px 6px; }
+  #guide-extra dl { margin-block: 9px; padding-block: 8px; gap: 3px 10px; }
+  #practice .lesson p { font-size: 14px; }
+  #practice #guide-extra p { font-size: 13px; }
+}
+@media (max-width: 335px) {
+  #live-table :is(.turn-indicator,#help) { font-size: 17px; }
+  #live-table .piles { gap: 7px; }
+  #live-table .pile-label { font-size: 15px; }
+  #actions .btn { font-size: 19px; }
+}
+:lang(zh) :is(#rules h2, .player-zone .phase-title, #practice h1) { font: 650 20px/1.25 var(--body); }
+:lang(zh) :is(.player-zone .btn, #rules-close, #actions .btn) { font: 600 15px/1.35 var(--body); }
+:lang(zh) :is(.progress, #guide-extra dt, .practice-felt .seat-label, #help, .turn-indicator, .piles .pile-label) { font: 500 14px/1.3 var(--body); }

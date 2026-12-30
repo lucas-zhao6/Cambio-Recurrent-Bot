@@ -1,5 +1,4 @@
-/* Only the full game loads the arcade text face. The small portfolio embed
-   keeps its independent type scale and layout. */
+/* Type, controls and inlays shared by the game and portfolio table. */
 @font-face {
   font-family: Chakra;
   src: url('/static/arcade/chakra-petch.woff2') format('woff2');
