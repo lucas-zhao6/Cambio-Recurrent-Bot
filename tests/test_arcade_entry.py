@@ -1,4 +1,6 @@
 """The full game, direct invitations and practice have distinct entry points."""
+from pathlib import Path
+
 from tests.visibility_support import Client, server
 
 
@@ -38,8 +40,7 @@ def test_tutorial_round_uses_private_table_without_the_portfolio_server(server):
     assert 'id="exit-round" href="/"' in html
     assert 'id="live-table"' in html
     for file in ['table.css', 'card-face.js', 'table.js']:
-        path = '/static/embed/' + file
-        assert path in html and client.get(path).status_code == 200
+        assert Path('web/static/embed', file).read_text(encoding='utf-8') in html
     assert '/static/js/solo.js' not in html
     assert not server.registry.rooms
 

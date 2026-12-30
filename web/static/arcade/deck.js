@@ -6,6 +6,6 @@ window.CambioDeck = {
     else if (/^(?:[2-9]|10|A|J|Q|K)$/.test(rank) && ['Hearts', 'Diamonds', 'Clubs', 'Spades'].includes(suit)) {
       name = suit.toLowerCase() + '-' + rank.toLowerCase();
     }
-    return '/static/arcade/deck/' + name + '.webp';
+    return this.faces?.[name] ?? '/static/arcade/deck/' + name + '.webp';
   }
 };

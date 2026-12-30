@@ -1,5 +1,6 @@
 """Production embed routing, frame boundaries, and unchanged private seats."""
 from pathlib import Path
+import gzip
 import hashlib
 import pytest
 
@@ -45,18 +46,44 @@ def test_embed_assets(asset):
 
 def test_tutorial_and_room_share_the_gameplay_client():
     html = app.test_client().get('/embed', base_url=BASE).get_data(as_text=True)
-    for name in ('house-playback', 'card-motion', 'house', 'card-preview', 'table-preview'):
-        assert html.count(f'src="/static/js/{name}.js"') == 1
+    sources = ('js/house-playback.js', 'js/card-motion.js', 'js/house.js', 'js/card-preview.js',
+               'js/table-preview.js', 'embed/card-face.js', 'js/tutorial.js', 'embed/table.js')
+    previous = -1
+    for path in sources:
+        script = Path('web/static', path).read_text(encoding='utf-8')
+        assert html.count(script) == 1
+        assert html.index(script) > previous
+        previous = html.index(script)
     tutorial = app.test_client().get('/tutorial', base_url=BASE).get_data(as_text=True)
     assert app.test_client().get('/tutorial/round', base_url=BASE).get_data(as_text=True) == html
-    for page in (html, tutorial):
-        assert page.index('/static/js/house-playback.js') < page.index('/static/js/card-motion.js')
-        assert page.index('/static/js/card-motion.js') < page.index('/static/js/tutorial.js') < page.index('/static/embed/table.js')
+    assert tutorial.index('/static/js/house-playback.js') < tutorial.index('/static/js/card-motion.js')
+    assert tutorial.index('/static/js/card-motion.js') < tutorial.index('/static/js/tutorial.js') < tutorial.index('/static/embed/table.js')
     client = app.test_client()
     assert client.get('/embed-assets/table.js', base_url=BASE).data == client.get('/static/embed/table.js', base_url=BASE).data
-    assert '/static/css/arcade-shell.css' in html
+    assert Path('web/static/css/arcade-shell.css').read_text(encoding='utf-8') in html
     assert '/embed-assets/motion.js' not in html
     assert '/embed-assets/playback.js' not in html
+
+
+@pytest.mark.parametrize('path', ['/embed?lang=zh', '/tutorial/round'])
+def test_practice_starts_from_one_compressed_document_with_separate_sessions(path):
+    def fetch(encoding):
+        return app.test_client().get(path, base_url=BASE, headers={'Accept-Encoding': encoding})
+
+    page = fetch('gzip, br')
+    plain = fetch('gzip;q=0, identity')
+    assert page.status_code == plain.status_code == 200
+    assert page.mimetype == 'text/html'
+    assert page.headers['Content-Encoding'] == 'gzip'
+    assert 'Accept-Encoding' in page.vary
+    assert 'Content-Encoding' not in plain.headers
+    assert page.cache_control.no_store and plain.cache_control.no_store
+    assert page.headers['Set-Cookie'] != plain.headers['Set-Cookie']
+    assert gzip.decompress(page.data) == plain.data
+    assert b'<script src=' not in plain.data and b'rel="stylesheet"' not in plain.data
+    assert plain.data.count(b'data:font/woff2;base64,') == 2
+    assert b'data:image/webp;base64,' in plain.data
+    assert not registry.rooms
 
 
 def test_embedded_scoreboard_links_to_the_full_game_without_a_rematch():

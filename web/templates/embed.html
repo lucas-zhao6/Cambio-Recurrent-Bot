@@ -3,17 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <link rel="stylesheet" href="/arcade-fonts.css">
+  <style>{{ fonts|safe }}</style>
   <title>Cambio</title>
   <link rel="icon" href="/static/arcade/deck/joker.webp" type="image/webp">
   <meta name="theme-color" content="#102a2b">
-  <link rel="stylesheet" href="/static/css/arcade.css">
-  <link rel="stylesheet" href="/static/css/arcade-table.css">
-  <link rel="stylesheet" href="/static/embed/table.css">
-  <link rel="stylesheet" href="/static/css/arcade-shell.css">
-  <link rel="stylesheet" href="/static/css/arcade-embed.css">
-  <script src="/static/arcade/deck.js"></script>
-  <script src="/static/js/player-label.js"></script>
+  {% for file in ['css/arcade.css', 'css/arcade-table.css', 'embed/table.css',
+                  'css/arcade-shell.css', 'css/arcade-embed.css'] %}
+  <style>{{ asset(file)|safe }}</style>
+  {% endfor %}
+  <style>.game-body .card:is(.card-back,.card-face) { background-image: url("{{ back }}"); }</style>
 </head>
 <body class="game-body embed-arcade">
   <main id="widget">
@@ -92,14 +90,14 @@
       <form method="dialog"><button id="rules-close" class="btn btn-primary"></button></form>
     </dialog>
   </main>
-  <script src="/static/vendor/socket.io.min.js"></script>
-  <script src="/static/js/house-playback.js"></script>
-  <script src="/static/js/card-motion.js"></script>
-  <script src="/static/js/house.js"></script>
-  <script src="/static/js/card-preview.js"></script>
-  <script src="/static/js/table-preview.js"></script>
-  <script src="/static/embed/card-face.js"></script>
-  <script src="/static/js/tutorial.js"></script>
-  <script src="/static/embed/table.js"></script>
+  <script>{{ asset('arcade/deck.js')|safe }}
+    window.CambioDeck.faces = {{ faces|tojson }};
+  </script>
+  {% for file in ['js/player-label.js', 'vendor/socket.io.min.js', 'js/house-playback.js',
+                  'js/card-motion.js', 'js/house.js', 'js/card-preview.js', 'js/table-preview.js',
+                  'embed/card-face.js', 'js/tutorial.js', 'embed/table.js'] %}
+  <script>{{ asset(file)|safe }}
+  </script>
+  {% endfor %}
 </body>
 </html>

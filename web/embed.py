@@ -1,6 +1,7 @@
 """Small, same-origin game client framed only by the portfolio website."""
 from pathlib import Path
 from flask import request, send_from_directory
+from web.app import tutorial_round
 
 FRAME_ANCESTORS = "'self' https://lucas-zhao.com https://www.lucas-zhao.com"
 
@@ -8,9 +9,7 @@ FRAME_ANCESTORS = "'self' https://lucas-zhao.com https://www.lucas-zhao.com"
 def install_embed(app):
     assets = Path(app.static_folder) / 'embed'
 
-    @app.get('/embed')
-    def embedded_table():
-        return send_from_directory(assets, 'index.html')
+    app.add_url_rule('/embed', 'embedded_table', tutorial_round)
 
     @app.get('/embed-assets/<path:filename>')
     def embedded_assets(filename):

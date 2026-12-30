@@ -1,11 +1,12 @@
 """Same-origin, seat-authorized Socket.IO transport for independent rooms."""
 from base64 import b64encode
+import gzip
 import os
 import secrets
 import time
 from functools import cache, wraps
 from pathlib import Path
-from flask import Flask, render_template, redirect, url_for, session, request
+from flask import Flask, make_response, render_template, redirect, url_for, session, request
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from web.rooms import RoomRegistry
 from web.replays import ReplayStore
@@ -89,10 +90,39 @@ def tutorial():
     return render_template('tutorial.html')
 
 
+def _build_table_page():
+    # Only checked-in assets go into the shared document. Cookies, language
+    # selection and game state stay outside the cached bytes.
+    root = Path(app.static_folder)
+
+    def asset(file):
+        return (root / file).read_text(encoding='utf-8')
+
+    def card(name):
+        image = (root / 'arcade' / 'deck' / f'{name}.webp').read_bytes()
+        return 'data:image/webp;base64,' + b64encode(image).decode('ascii')
+
+    faces = {name: card(name) for name in
+             ('hearts-k', 'clubs-9', 'clubs-3', 'hearts-7', 'diamonds-2', 'hearts-3')}
+    page = render_template('embed.html', asset=asset, fonts=_arcade_font_css(),
+                           faces=faces, back=card('back')).encode('utf-8')
+    return page, gzip.compress(page, compresslevel=6, mtime=0)
+
+
+_cached_table_page = cache(_build_table_page)
+
+
 @app.get('/tutorial/round')
 def tutorial_round():
-    # Use the widget's one-round client, with the normal full-page headers.
-    return app.send_static_file('embed/index.html')
+    # The portfolio iframe and the standalone round use one document.
+    # Local previews should pick up CSS and script edits without a restart.
+    plain, compressed = _build_table_page() if app.jinja_env.auto_reload else _cached_table_page()
+    use_gzip = request.accept_encodings['gzip'] > 0
+    response = make_response(compressed if use_gzip else plain)
+    if use_gzip:
+        response.headers['Content-Encoding'] = 'gzip'
+    response.vary.add('Accept-Encoding')
+    return response
 
 
 @app.get('/room/<code>')
