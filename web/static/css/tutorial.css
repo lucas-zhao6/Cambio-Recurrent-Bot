@@ -124,8 +124,8 @@ nav .btn { padding: 10px 15px; min-height: 48px; }
   #opponent-label { display:none; }
   #guide-extra p { margin: .6em 0; }
 }
-@media (orientation: landscape) and (min-width: 581px) and (max-height: 540px) {
-  main { grid-template-columns: 1fr 52%; }
+@media (orientation: landscape) and (min-width: 541px) and (max-height: 540px) {
+  main { grid-template-columns: 1fr 52%; grid-template-rows: auto; }
   .lesson, .felt { padding-block: 10px; }
   header { height: 48px; }
   .lesson { font-size: 15px; }
@@ -140,45 +140,56 @@ html { background-color: #082226; }
   .values { grid-template-columns: repeat(5,auto); gap: 4px; text-align: center; }
   .values dd { grid-row: 2; }
 }
-/* Keep the two-row opponent hand and the lesson actions in view together. */
-@media (max-width:580px) and (min-height:771px) and (max-height:880px) {
-  .felt { --size: min(5.5svh, 13.5vw); padding-block: 8px; gap: 4px; }
-  #opponent { --size: 28px; }
-}
-@media (max-width:580px) and (max-height:770px) {
-  main { gap: 14px; }
-  .felt { display: grid; grid-template-columns: 1fr auto; align-content: center; gap: 16px 8px; --size: clamp(40px, 7.4svh, 51px); }
-  .felt > .station:last-child { grid-area: 1 / 2 / 3; align-self: center; }
+
+/* The browser bars and lesson copy change how much felt is available.
+   Fit the cards to that space, keeping the hands across from one another. */
+@media (max-width: 580px) and (max-height: 880px) {
+  .felt { container: practice-felt / size; min-height: 240px; padding-block: 8px; gap: 4px; }
   #opponent-label { display: block; }
-  #opponent { --size: 25px; }
-  .piles { --size: clamp(33px, 10.6vw, 45px); gap: 8px; font-size: 14px; }
+  #opponent { --size: clamp(26px, 7.5cqh, 29px); }
+  #hand { --size: clamp(34px, 12.5cqh, min(13.5vw, 51px)); }
+  .piles { --size: clamp(27px, 11cqh, 45px); font-size: 16px; gap: 4px; }
+  .piles .station { width: 4em; gap: 8px; }
+  #deck-label { transform: none; }
   .piles .empty { font-size: 13px; }
-  #held-label { white-space: normal; }
-  .piles .station { align-self: start; gap: 6px; }
+}
+@container practice-felt (max-height: 324px) {
+  #opponent-label { display: none; }
+  .piles { font-size: 14px; padding-block: 0; }
+}
+@container practice-felt (max-height: 272px) {
+  #opponent { --size: clamp(18px, 20cqh - 26px, 26px); }
+  #you-label { display: none; }
+  .cards { gap: 3px; }
+}
+@media (max-width: 580px) and (max-height: 770px) {
+  main { gap: 14px; }
   .lesson { line-height: 1.2; }
   #guide-extra { font-size: 14px; }
   .values dt { font-size: 16px; }
   #guide-extra p { margin: 7px 0 0; }
 }
-@media (max-width:359px) and (max-height:640px) {
+@media (max-width: 580px) and (max-height: 650px) {
+  header { height: 44px; }
   #widget { padding-inline: 12px; }
-  main { gap: 11px; }
-  .felt { padding: 9px; gap: 9px 7px; }
-  .piles .station { max-width: 45px; }
-  .piles { gap: 6px; }
-  .progress { margin-bottom: 3px; }
-  dl { gap: 2px 9px; padding-block: 5px; }
+  main { gap: 12px; }
+  .progress { margin-bottom: 3px; font-size: 17px; }
+  dl { gap: 2px 9px; padding-block: 4px; }
   .values { gap: 3px; }
-  h1 { font-size: 29px; }
-  nav { margin-top: 8px; }
+  h1 { font-size: 29px; margin-bottom: 3px; }
+  nav { margin-top: 6px; }
+  p, dl { margin-bottom: 4px; }
+  dt { font-size: 16px; }
+  #guide-extra p { margin-top: 4px; }
 }
-@media (max-width:359px) and (max-height:600px) {
-  #opponent-label { display: none; }
-  .felt { padding-block: 7px; }
+@media (max-width: 580px) and (max-height: 600px) {
+  .progress { float: right; margin: 5px 0 0; }
+  #lesson-marks { display: none; }
 }
-@media (min-width:581px) and (max-height:510px) {
+
+@media (min-width: 541px) and (max-height: 510px) {
   .felt { --size: 39px; gap: 2px; }
-  #opponent { --size: 25px; }
+  #opponent { --size: 26px; }
   .lesson { line-height: 1.2; padding: 2px 0; }
   .values { grid-template-columns: repeat(5,auto); gap: 4px; text-align: center; padding: 8px 0; }
   .values dd { grid-row: 2; }
@@ -186,8 +197,10 @@ html { background-color: #082226; }
   nav .btn { min-height: 44px; padding: 6px 12px; }
   nav { margin-top: 8px; }
 }
-@media (min-width:581px) and (max-height:390px) {
+@media (min-width: 541px) and (max-height: 390px) {
   header { height: 44px; }
   #widget { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
-  .felt { --size: 35px; }
+  .felt { --size: 34px; padding-block: 8px; }
+  .lesson { padding-block: 0; }
+  .lesson :is(dl, p, nav) { margin-block: 3px; }
 }
