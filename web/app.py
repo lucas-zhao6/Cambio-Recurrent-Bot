@@ -38,9 +38,18 @@ def arcade_fonts():
     return _arcade_font_css(), {'Content-Type': 'text/css; charset=utf-8'}
 
 
+def _shared_artwork():
+    if request.endpoint == 'arcade_fonts':
+        return True
+    if request.endpoint != 'static':
+        return False
+    file = Path(request.view_args['filename'])
+    return file.parent == Path('arcade/deck') and file.suffix == '.webp'
+
+
 @app.before_request
 def browser_identity():
-    if request.path == '/healthz' or request.endpoint == 'arcade_fonts': return
+    if request.path == '/healthz' or _shared_artwork(): return
     if 'identity' not in session: session['identity'] = secrets.token_hex(32)
 
 
@@ -49,9 +58,9 @@ def headers(response):
     response.headers['Referrer-Policy'] = 'same-origin'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'DENY'
-    # Fonts are identical between seats. Keep room and gameplay responses private.
+    # Only the shared fonts and deck graphics can be reused between renders.
     response.headers['Cache-Control'] = (
-        'private, max-age=86400' if request.endpoint == 'arcade_fonts' and response.status_code == 200
+        'private, max-age=86400' if response.status_code == 200 and _shared_artwork()
         else 'no-store'
     )
     return response
@@ -208,7 +217,7 @@ def enter_room(data):
 @socketio.on('add_player')
 @guarded
 def add_bot(data):
-    room, _ = bound(data, host=True)
+    room, seat = bound(data, host=True)
     with room.lock:
         if room.manager.game_active: raise ValueError('Wait until the round ends.')
         if len(room.manager.lobby_players) >= 6: raise ValueError('This table is full (6 seats).')
@@ -220,9 +229,33 @@ def add_bot(data):
         if kind not in app.config.get('CAMBIO_ALLOWED_BOT_TYPES', BOT_TYPES):
             raise ValueError('Choose a bot style available in this lobby. Friends join using the room link.')
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 20: raise ValueError('Use a bot name between 1 and 20 characters.')
-        room.manager.add_lobby_player(secrets.token_hex(12), name.strip(), kind)
+        bot_id = secrets.token_hex(12)
+        room.manager.add_lobby_player(bot_id, name.strip(), kind)
+        room.bot_creators[bot_id] = seat
         registry.activity(room)
         broadcast(room)
+
+
+@socketio.on('rename_player')
+@guarded
+def rename_player(data):
+    room, seat = bound(data)
+    with room.lock:
+        if room.manager.game_active: raise ValueError('Return to the lobby to change names.')
+        player = room.manager.lobby_players.get(data.get('player_id'))
+        if not player: raise ValueError('That seat is no longer available.')
+        if not room.can_rename(seat, player):
+            raise ValueError('You can only rename yourself or a bot you added.')
+        name = data.get('name')
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 20:
+            raise ValueError('Use a name between 1 and 20 characters.')
+        name = name.strip()
+        if name == player['name']: return True
+        room.manager.check_name_available(name)
+        player['name'] = name
+        registry.activity(room)
+        broadcast(room)
+        return True
 
 
 @socketio.on('set_card_visibility')
@@ -251,6 +284,7 @@ def remove_bot(data):
             owner = next(owner for owner, seat in room.owners.items() if seat == player['id'])
             del room.owners[owner]
         room.disconnected_since.pop(player['id'], None)
+        room.bot_creators.pop(player['id'], None)
         room.manager.remove_lobby_player(player['id'])
         registry.activity(room)
         broadcast(room)

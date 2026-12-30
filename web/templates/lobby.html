@@ -52,6 +52,39 @@
                 </li>
                 {% endfor %}
             </ul>
+            <dialog id="bot-dialog" aria-label="Add a bot">
+                <form id="bot-form">
+                    <div class="draft-seat">
+                        <canvas class="projector" width="160" height="200" aria-hidden="true"></canvas>
+                        <label class="player-name name-editor">
+                            <span aria-hidden="true"></span>
+                            <input id="player-name" class="name-field" aria-label="Bot name" dir="auto" autocomplete="off"
+                                   spellcheck="false" maxlength="20" enterkeyhint="done" required autofocus>
+                        </label>
+                    </div>
+                    <div class="bot-menu">
+                        <div class="bot-picker">
+                            <button type="button" id="prev-bot" aria-label="Previous bot style">{{ icon('step') }}</button>
+                            <label class="bot-choice">
+                                <span id="bot-style-name" aria-hidden="true"></span>
+                                <span class="bot-stars" aria-hidden="true">{% for i in range(5) %}{{ icon('star') }}{% endfor %}</span>
+                                <select id="player-type" aria-label="Bot style">
+                                    <option value="opd_student_v15" selected>OPD student · 5 stars</option>
+                                    <option value="rollout_baseline">Belief Rollout · 4 stars</option>
+                                    <option value="tree">Tree Search · 3 stars</option>
+                                    <option value="balanced">Base (balanced) · 2 stars</option>
+                                    <option value="aggressive">Base (aggressive) · 2 stars</option>
+                                    <option value="cautious">Base (cautious) · 2 stars</option>
+                                </select>
+                            </label>
+                            <button type="button" id="next-bot" aria-label="Next bot style">{{ icon('step') }}</button>
+                        </div>
+                        <p id="bot-error" role="alert"></p>
+                        <button id="add-btn" class="btn btn-primary" type="submit">{{ icon('bot') }} Add to table</button>
+                    </div>
+                    <button class="remove-btn close" type="button" aria-label="Cancel adding bot">{{ icon('close') }}</button>
+                </form>
+            </dialog>
         </div>
 
         <div class="center">
@@ -79,17 +112,28 @@
             </nav>
             {% endif %}
             <form id="entry-panel" {% if view != 'invite' %}hidden{% endif %}>
-                <label class="field" for="your-name">
-                    <span>{{ 'Enter your name to join' if room_code else 'Your name' }}</span>
-                    <input id="your-name" name="nickname" maxlength="20" placeholder="e.g. Alex" autocomplete="nickname" required enterkeyhint="go" {% if view == 'invite' %}autofocus{% endif %}>
+                <label class="entry-name" for="your-name">
+                    {{ icon('pencil') }}
+                    <span class="name-editor">
+                        <span aria-hidden="true"></span>
+                        <input id="your-name" class="name-field" name="nickname" maxlength="20" dir="auto"
+                               aria-label="{{ 'Enter your name to join' if room_code else 'Your name' }}"
+                               placeholder="Enter your name" autocomplete="nickname" spellcheck="false" required
+                               enterkeyhint="go" {% if view == 'invite' %}autofocus{% endif %}>
+                    </span>
                 </label>
                 {% if not room_code %}
-                <label class="field" id="code-field" for="room-code" hidden>Room code
-                    <input id="room-code" minlength="6" maxlength="6" placeholder="ABC234" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go" disabled>
+                <label id="code-field" for="room-code" hidden>
+                    <span class="code-title">Room code</span>
+                    <span class="code-hand">
+                        <span class="code-cards" aria-hidden="true">{% for i in range(6) %}<span></span>{% endfor %}</span>
+                        <input id="room-code" minlength="6" maxlength="6" autocapitalize="characters" autocorrect="off"
+                               autocomplete="off" spellcheck="false" enterkeyhint="go" disabled>
+                    </span>
                 </label>
-                <button id="create-btn" class="btn btn-primary" type="submit" disabled>Create a table</button>
+                <button id="create-btn" class="btn btn-primary" type="submit" disabled>{{ icon('plus') }} Create a table</button>
                 {% endif %}
-                <button id="join-btn" class="btn btn-primary" type="submit" {% if not room_code %}hidden{% endif %} disabled>Join table</button>
+                <button id="join-btn" class="btn btn-primary" type="submit" {% if not room_code %}hidden{% endif %} disabled>{{ icon('key') }} Join table</button>
             </form>
             <div id="share" hidden>
                 <button id="copy-link" class="btn btn-secondary" aria-live="polite">{{ icon('copy') }}<span>Copy invite link</span></button>
@@ -100,7 +144,9 @@
 
         <section id="room-panel" aria-label="Table controls" hidden>
             <div class="actions" id="host-actions" hidden>
-                <button id="open-bot" aria-haspopup="dialog" class="btn btn-secondary">{{ icon('bot') }} Add a bot</button>
+                <button id="open-bot" aria-haspopup="dialog" aria-controls="bot-dialog" aria-expanded="false" class="btn btn-secondary">
+                    <span>{{ icon('bot') }} Add a bot</span><span hidden>Cancel</span>
+                </button>
                 <button id="start-btn" class="btn btn-primary" disabled>Deal the cards</button>
             </div>
             <p id="lobby-msg" role="status"></p>
@@ -116,27 +162,6 @@
         <button class="quiet" id="help-btn" aria-haspopup="dialog">Seats &amp; reconnecting</button>
     </footer>
 </div>
-<dialog id="bot-dialog" aria-labelledby="bot-heading">
-    <button class="close" aria-label="Cancel">{{ icon('close') }}</button>
-    <h2 id="bot-heading">Add a bot</h2>
-    <form id="bot-form">
-        <label class="field" for="player-name">Bot name
-            <input id="player-name" maxlength="20" required autofocus>
-        </label>
-        <label class="field" for="player-type">Bot style
-            <select id="player-type">
-                <option value="opd_student_v15" selected>OPD student · 5 stars</option>
-                <option value="rollout_baseline">Belief Rollout · 4 stars</option>
-                <option value="tree">Tree Search · 3 stars</option>
-                <option value="balanced">Base (balanced) · 2 stars</option>
-                <option value="aggressive">Base (aggressive) · 2 stars</option>
-                <option value="cautious">Base (cautious) · 2 stars</option>
-            </select>
-        </label>
-        <button id="add-btn" class="btn" type="submit">Add to table</button>
-    </form>
-    <p id="bot-error" role="alert"></p>
-</dialog>
 <dialog id="end-dialog" aria-labelledby="end-heading">
     <h2 id="end-heading">End this table?</h2>
     <p>Everyone will leave and the invite link will stop working.</p>

@@ -89,7 +89,6 @@
 #share-game button { width: 100%; margin-top: 20px; padding: 10px; }
 #end-game form div { display: flex; gap: 12px; }
 #end-game button { flex: 1; padding: 10px 6px; min-height: 46px; }
-#end-game button[value=end] { background: #a6312c; color: var(--cream); border-color: #e8765e; box-shadow: 0 3px #661d19; }
 .game-body .game-over-panel { max-height: calc(100dvh - 28px); overflow: auto; }
 .game-body .game-over-panel .go-winner { font: 28px/1 var(--display); }
 .game-body .game-over-panel .go-player { font: 500 15px/1.45 var(--body); }

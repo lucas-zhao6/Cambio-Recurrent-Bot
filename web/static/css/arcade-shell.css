@@ -4,6 +4,10 @@ body { font-weight: 500; scrollbar-color: #578478 #11292d; }
 .sprites { width: 0; height: 0; position: absolute; }
 .icon { width: 1em; height: 1em; fill: currentColor; flex: none; vertical-align: -.1em; }
 body .btn, .quiet { transition: filter 120ms ease-out, color 120ms ease-out, background-color 120ms ease-out; }
+body dialog :is(#confirm-end, #end-game button[value=end]) {
+  background: #a6312c; color: var(--cream); border: 1px solid #e8765e; box-shadow: 0 3px #661d19;
+}
+body dialog :is(#confirm-end, #end-game button[value=end]):active { box-shadow: none; }
 body button.btn:not(.card):not(:disabled):active, body a.btn:active { translate: 0 2px; box-shadow: none; }
 body button.btn:disabled { cursor: default; }
 body :is(button, a, summary, select) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }

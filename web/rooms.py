@@ -33,6 +33,7 @@ class Room:
     host: str
     manager: HouseManager
     owners: dict = field(default_factory=dict)  # opaque browser identity -> seat
+    bot_creators: dict = field(default_factory=dict)  # bot seat -> seat that added it
     connections: dict = field(default_factory=dict)  # socket -> seat
     touched: float = field(default_factory=time.monotonic)  # last meaningful human activity
     closed: bool = False
@@ -80,12 +81,21 @@ class Room:
             return 'This table is full (6 seats).'
         return None
 
+    def can_rename(self, seat, player):
+        if not seat or self.manager.game_active:
+            return False
+        if player['type'] == 'human':
+            return player['id'] == seat
+        return self.bot_creators.get(player['id']) == seat
+
     def public(self, identity):
         m = self.manager
         online = set(self.connections.values())
+        seat = self.owners.get(identity)
         return {'code': self.code, 'players': [dict(p, connected=p['type'] != 'human' or pid in online,
+                 can_rename=self.can_rename(seat, p),
                  host=pid == self.owners.get(self.host)) for pid, p in m.lobby_players.items()],
-                'your_seat': self.owners.get(identity), 'is_host': identity == self.host,
+                'your_seat': seat, 'is_host': identity == self.host,
                 'keep_cards_visible': m.keep_cards_visible if m.game_active else m.next_keep_cards_visible,
                 'next_keep_cards_visible': m.next_keep_cards_visible,
                 'active': m.game_active, 'can_start': 2 <= len(m.lobby_players) <= 6 and not m.game_active,
@@ -129,6 +139,7 @@ class RoomRegistry:
                 if seat: self.socketio.server.leave_room(sid, f'{room.code}:seat:{seat}', namespace='/')
             room.connections.clear()
             room.owners.clear()
+            room.bot_creators.clear()
             room.disconnected_since.clear()
             room.chat = RoomChat()
             room.host = None

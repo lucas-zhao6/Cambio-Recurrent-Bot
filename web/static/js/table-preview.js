@@ -270,10 +270,37 @@
         actionable=next;setLayout(next);zone.classList.toggle('has-actions',next);prompt.setAttribute('aria-hidden',String(!next));
         if(!next)prompt.inert=true;else prompt.inert=false;
     }
-    function stopFollowing(){following=false;followEpoch++;sync();}
-    for(const type of ['pointerdown','touchstart','wheel'])rail.addEventListener(type,stopFollowing,{passive:true});
-    rail.addEventListener('keydown',event=>{if(['ArrowLeft','ArrowRight','Home','End','PageUp','PageDown','Tab',' '].includes(event.key))stopFollowing();});
-    rail.addEventListener('focusin',stopFollowing);
+    // A tap, keyboard focus, or scrolling a tall hand can all start on a card.
+    // Only yield the rail to a deliberate horizontal move with somewhere to go.
+    function browseOpponents(delta, start=rail.scrollLeft){
+        const end=rail.scrollWidth-rail.clientWidth;
+        if(!mobile||!following||end<=2||!delta)return;
+        if(delta<0 ? start<=0 : start>=end)return;
+        following=false;followEpoch++;sync();
+    }
+    let swipe=null;
+    rail.addEventListener('touchstart',event=>{
+        const touch=event.touches[0];
+        swipe=event.touches.length===1 ? {x:touch.clientX,y:touch.clientY,left:rail.scrollLeft} : null;
+    },{passive:true});
+    rail.addEventListener('touchmove',event=>{
+        if(!swipe||event.touches.length!==1)return;
+        const touch=event.touches[0],dx=swipe.x-touch.clientX,dy=swipe.y-touch.clientY;
+        if(Math.max(Math.abs(dx),Math.abs(dy))<12)return;
+        if(Math.abs(dx)>Math.abs(dy))browseOpponents(dx,swipe.left);
+        swipe=null;
+    },{passive:true});
+    for(const type of ['touchend','touchcancel'])rail.addEventListener(type,()=>{swipe=null;},{passive:true});
+    rail.addEventListener('wheel',event=>{
+        if(event.ctrlKey)return;
+        if(Math.abs(event.deltaX)>Math.abs(event.deltaY))browseOpponents(event.deltaX);
+        else if(event.shiftKey)browseOpponents(event.deltaY);
+    },{passive:true});
+    rail.addEventListener('keydown',event=>{
+        if(event.target!==rail||event.defaultPrevented)return;
+        if(['ArrowLeft','Home'].includes(event.key))browseOpponents(-1);
+        if(['ArrowRight','End'].includes(event.key))browseOpponents(1);
+    });
     async function followOwners(owners,signal){
         displayedOwners=[...new Set(owners.filter(index=>index!==currentState?.your_index&&Number.isInteger(index)))];
         if(!mobile||!following||actionable||signal?.aborted||rail.scrollWidth<=rail.clientWidth+2)return;

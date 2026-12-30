@@ -738,7 +738,11 @@ function heldRect(state, owner) {
     }
     const hand = owner === state.your_index ? document.getElementById('your-hand') : document.querySelector(`.opponent[data-owner="${owner}"] .opp-hand-grid`);
     const r = (hand || document.querySelector('.table-center')).getBoundingClientRect();
-    return {left:r.left + r.width / 2 + 36, top:r.top + 12, width:50, height:68};
+    const width = 50, center = r.left + r.width / 2;
+    // Leave room for the outward arc when the last opponent replaces a card.
+    // A hand scrolled offscreen should still draw from its own position.
+    const left = r.right <= innerWidth ? Math.min(center + 36, innerWidth - width - 32) : center + 36;
+    return {left, top:r.top + 12, width, height:68};
 }
 
 function motionCard(data, rect) {

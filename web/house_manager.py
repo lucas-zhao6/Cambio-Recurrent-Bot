@@ -72,11 +72,15 @@ class HouseManager:
         self._pending_peeks={}
         self.replay=ReplayRecorder(self)
 
+    def check_name_available(self, name):
+        if any(p['name'] == name for p in self.lobby_players.values()):
+            raise ValueError('Use a different player name')
+
     def add_lobby_player(self,player_id,name,ptype):
         if ptype in RETIRED_BOT_TYPES: raise ValueError(RETIRED_BOT_MESSAGE)
         if ptype == 'distilled_student': raise ValueError('The legacy v1.3 student is retired. Select OPD student for the current rules.')
         if ptype not in ('human',)+BOT_TYPES: raise ValueError('Unknown player type')
-        if any(info['name']==name for info in self.lobby_players.values()): raise ValueError('Use a different player name')
+        self.check_name_available(name)
         # Keep the same lobby portrait when a neighbor leaves or the starter rotates.
         occupied = {p['portrait'] for p in self.lobby_players.values()}
         portrait = next(i for i in range(len(occupied) + 1) if i not in occupied)

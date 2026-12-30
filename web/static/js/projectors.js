@@ -270,24 +270,25 @@ const SeatProjector = (() => {
             }
         }
 
-        set(player, self=false) {
-            if (this.id === player?.id) return;
-            this.id = player?.id;
+        // Confirming a preview keeps its portrait and the current scan in flight.
+        set(portrait, self=false) {
+            if (this.portrait === portrait && this.gold === self) return;
+            this.portrait = portrait;
             this.gold = self;
             this.art = null;
             live.delete(this);
             this.canvas.style.backgroundImage = '';
             if (this.g) this.paint();
-            if (!player) return;
+            if (portrait == null) return;
 
             const fallback = () => {
-                if (this.id !== player.id) return;
-                this.canvas.style.backgroundImage = 'url('+deck+portraits[player.portrait]+'.webp)';
+                if (this.portrait !== portrait) return;
+                this.canvas.style.backgroundImage = 'url('+deck+portraits[portrait]+'.webp)';
             };
             if (!this.g) return fallback();
-            texture(player.portrait).then(art => {
+            texture(portrait).then(art => {
                 // A player can leave before their card has finished decoding.
-                if (this.id !== player.id) return;
+                if (this.portrait !== portrait) return;
                 this.art = art;
                 this.phase = Math.random()*turn;
                 this.start = performance.now();

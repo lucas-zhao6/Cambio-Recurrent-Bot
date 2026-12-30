@@ -39,6 +39,17 @@ def test_live_game_has_both_reference_panels_and_end_confirmation(server, monkey
     assert 'id="start-menu"' not in html
 
 
+def test_deck_images_can_be_reused_without_a_seat_or_cached_game_data(server):
+    client = server.app.test_client()
+    for name in ('back', 'clubs-2'):
+        art = client.get(f'/static/arcade/deck/{name}.webp')
+        assert art.status_code == 200 and art.mimetype == 'image/webp'
+        assert 'Set-Cookie' not in art.headers
+        assert art.cache_control.private and art.cache_control.max_age == 86400
+    for url in ('/static/arcade/deck/missing.webp', '/static/arcade/deck.js', '/room/INVALID'):
+        assert client.get(url).cache_control.no_store
+
+
 def test_arcade_fonts_are_ready_with_the_styles_and_cache_separately(server):
     client = server.app.test_client()
     fonts = client.get('/arcade-fonts.css')

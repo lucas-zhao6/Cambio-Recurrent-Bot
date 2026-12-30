@@ -269,7 +269,7 @@
 @media(prefers-reduced-motion:reduce) { .inline-table-preview .player-zone.is-idle .your-section { transition:none; } }
 /* Shared card art owns geometry at every responsive size and animation endpoint. */
 .inline-table-preview .play-table .card:not(.empty),.inline-table-preview .motion-card {
- border:0; background:transparent; border-radius:10% / 7.14%; padding:0; overflow:visible;
+ border:0; padding:0; overflow:visible;
 }
 .inline-table-preview .card-art { position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none; }
 .inline-table-preview .card-back::before,.inline-table-preview .card-back::after { display:none!important; }
