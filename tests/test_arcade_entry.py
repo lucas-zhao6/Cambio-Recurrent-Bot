@@ -37,3 +37,17 @@ def test_live_game_has_both_reference_panels_and_end_confirmation(server, monkey
     assert html.count('class="reference-content"') == 2
     assert html.count('id="end-game"') == 1
     assert 'id="start-menu"' not in html
+
+
+def test_arcade_fonts_are_ready_with_the_styles_and_cache_separately(server):
+    client = server.app.test_client()
+    fonts = client.get('/arcade-fonts.css')
+    assert fonts.status_code == 200 and fonts.mimetype == 'text/css'
+    assert fonts.data.count(b'data:font/woff2;base64,') == 2
+    assert 'Set-Cookie' not in fonts.headers
+    assert fonts.cache_control.private and fonts.cache_control.max_age == 86400
+    for url in ('/', '/tutorial', '/room/INVALID'):
+        page = client.get(url)
+        assert page.cache_control.no_store
+        html = page.get_data(as_text=True)
+        assert html.index('href="/arcade-fonts.css"') < html.index('href="/static/css/arcade.css"')

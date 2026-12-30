@@ -79,7 +79,7 @@ body :is(.btn,#start-btn,#add-btn):disabled {
 .fan img {
   user-select: none; -webkit-user-drag: none; transition: translate .2s ease-out, filter .2s ease-out;
   position: absolute; top: 0; left: 50%; height: 100%; width: auto; border-radius: 6%; image-rendering: pixelated;
-  box-shadow: 0 4px 0 #071516b3; transform-origin: 50% 95%;
+  filter: drop-shadow(0 4px #071516b3); transform-origin: 50% 95%;
   transform: translate(calc(-50% + var(--shift)), var(--lift)) rotate(var(--angle));
   animation: deal-in .55s cubic-bezier(.2,.7,.2,1) backwards;
 }
@@ -383,12 +383,16 @@ dialog [role="alert"] { color: #992e23; }
   height: min(30svh,35vw,278px); transform-style: preserve-3d;
   transform: rotateX(var(--fan-pitch,0deg)) rotateY(var(--yaw,0deg)); transition: transform 340ms ease-out;
 }
-[data-view="home"] .fan img { box-shadow: 0 4px #a0744d, 0 7px #30272b, 0 15px 24px #05141977; }
+/* Shadows follow decoded card pixels so no empty outlines appear on a cold load. */
+[data-view="home"] .fan img {
+  filter: drop-shadow(0 4px #a0744d) drop-shadow(0 3px #30272b)
+          drop-shadow(0 8px 12px #05141977) brightness(var(--shine, 1));
+}
 [data-view="home"] .showcase { perspective: 1050px; position: relative; }
 [data-view="home"]:not(.paused) .showcase { animation: hover-fan 6s ease-in-out infinite; }
 @keyframes hover-fan { 0%,100% { translate: 0 0; } 50% { translate: 0 -9px; } }
 @media (hover:hover) {
-  [data-view="home"]:not(.paused) .fan img:hover { translate: 0 -10%; filter: brightness(1.09); }
+  [data-view="home"]:not(.paused) .fan img:hover { translate: 0 -10%; --shine: 1.09; }
 }
 .sparks { position: absolute; inset: 0; display: none; pointer-events: none; }
 [data-view="home"] .sparks { display: block; }

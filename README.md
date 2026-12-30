@@ -29,8 +29,7 @@ round at `/embed?play=1` and a link to the full game. Both entry points use
 the same private seat. The embed releases its room after the last move and
 keeps the results visible. Rematches belong to the full game.
 
-The portfolio owns the three-button launcher and mirrors the lobby's
-`web/static/js/projectors.js` for the animated king. The full tutorial and
+The portfolio owns the three-button launcher and its three-card fan. The full tutorial and
 the widget use the same lessons in `web/static/js/tutorial.js` and the same
 practice hand in `web/static/embed/table.js`. The widget's rules and private
 room setup live in `web/static/embed`. After practice, the embed uses the same

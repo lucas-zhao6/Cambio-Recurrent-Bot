@@ -1,10 +1,4 @@
 /* Type, controls and inlays shared by the game and portfolio table. */
-@font-face {
-  font-family: Chakra;
-  src: url('/static/arcade/chakra-petch.woff2') format('woff2');
-  font-weight: 500;
-  font-display: swap;
-}
 :root { --body: Chakra, ui-sans-serif, sans-serif; --brass: #f2bd69; }
 body { font-weight: 500; scrollbar-color: #578478 #11292d; }
 .sprites { width: 0; height: 0; position: absolute; }

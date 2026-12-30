@@ -1,8 +1,10 @@
 """Same-origin, seat-authorized Socket.IO transport for independent rooms."""
+from base64 import b64encode
 import os
 import secrets
 import time
-from functools import wraps
+from functools import cache, wraps
+from pathlib import Path
 from flask import Flask, render_template, redirect, url_for, session, request
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from web.rooms import RoomRegistry
@@ -18,9 +20,27 @@ socketio = SocketIO(app, async_mode='threading', max_http_buffer_size=16384)
 registry = RoomRegistry(socketio, replay_store=ReplayStore.from_environment())
 
 
+@cache
+def _arcade_font_css():
+    # Deliver both small faces in the first stylesheet. Even on a cold visit
+    # the browser can paint the menu and its labels in the same frame.
+    def face(family, weight, file):
+        font = Path(app.static_folder, 'arcade', file).read_bytes()
+        src = b64encode(font).decode('ascii')
+        return (f'@font-face {{font-family:{family};font-weight:{weight};font-display:block;'
+                f'src:url(data:font/woff2;base64,{src}) format("woff2");}}')
+
+    return face('Jersey', 400, 'jersey-10.woff2') + face('Chakra', 500, 'chakra-petch.woff2')
+
+
+@app.get('/arcade-fonts.css')
+def arcade_fonts():
+    return _arcade_font_css(), {'Content-Type': 'text/css; charset=utf-8'}
+
+
 @app.before_request
 def browser_identity():
-    if request.path == '/healthz': return
+    if request.path == '/healthz' or request.endpoint == 'arcade_fonts': return
     if 'identity' not in session: session['identity'] = secrets.token_hex(32)
 
 
@@ -29,7 +49,11 @@ def headers(response):
     response.headers['Referrer-Policy'] = 'same-origin'
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'DENY'
-    response.headers['Cache-Control'] = 'no-store'
+    # Fonts are identical between seats. Keep room and gameplay responses private.
+    response.headers['Cache-Control'] = (
+        'private, max-age=86400' if request.endpoint == 'arcade_fonts' and response.status_code == 200
+        else 'no-store'
+    )
     return response
 
 
