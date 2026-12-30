@@ -293,8 +293,8 @@
 .inline-table-preview .opp-hand-grid .card { width:var(--opp-card-w); height:var(--opp-card-h); }
 .inline-table-preview .player-zone { grid-template-columns:calc(2 * var(--own-card-w) + var(--own-gap) + 6px) minmax(0,230px); }
 .inline-table-preview .player-zone.wide-player-zone { grid-template-columns:calc(3 * var(--own-card-w) + 2 * var(--own-gap) + 6px) minmax(0,230px); }
-.inline-table-preview .opponent { flex:0 0 calc(2 * var(--opp-card-w) + var(--opp-gap) + 6px); width:auto; }
-.inline-table-preview .opponent.wide-opponent { flex-basis:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px); }
+.inline-table-preview .opponents-area .opponent { flex:0 0 calc(2 * var(--opp-card-w) + var(--opp-gap) + 6px); width:auto; min-width:0; }
+.inline-table-preview .opponents-area .opponent.wide-opponent { flex-basis:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px); }
 .inline-table-preview .extended-hand .hand-grid { max-height:calc(2 * var(--own-card-h) + var(--own-gap) + 32px); overflow-y:auto; overflow-x:hidden; }
 .inline-table-preview .extended-hand .opp-hand-grid { max-height:calc(2 * var(--opp-card-h) + var(--opp-gap) + 28px); overflow-y:auto; overflow-x:hidden; }
 .inline-table-preview .overflow-hand::after { content:'More cards ↕'; display:block; text-align:center; font:10px/1.5 ui-sans-serif,sans-serif; color:#e8d49e; margin-top:4px; }
@@ -349,7 +349,9 @@
 .inline-table-preview .opp-hand-grid.fixed-slots.wide-hand { width:calc(3 * var(--opp-card-w) + 2 * var(--opp-gap) + 6px); }
 .inline-table-preview .extended-hand .hand-grid.fixed-slots { height:calc(2 * var(--own-card-h) + var(--own-gap) + 32px); }
 .inline-table-preview .extended-hand .opp-hand-grid.fixed-slots { height:calc(2 * var(--opp-card-h) + var(--opp-gap) + 28px); }
-/* Only headers track the occupied column span. */
+/* Keep the scrolling grid still. Snap playback measures each card's new
+   position and animates the surviving columns into place. */
+.inline-table-preview .opp-hand-grid.fixed-slots > .card { left:var(--column-shift,auto); }
 .inline-table-preview .opponent-name,
 .inline-table-preview .your-label {
  text-align:center; padding:0; max-width:none;

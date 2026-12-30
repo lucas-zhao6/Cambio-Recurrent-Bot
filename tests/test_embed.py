@@ -31,7 +31,7 @@ def test_embed_is_only_frameable_page():
         "frame-ancestors 'self' https://lucas-zhao.com https://www.lucas-zhao.com")
     cookie = response.headers['Set-Cookie']
     assert all(value in cookie for value in ['__Host-cambio=', 'Secure', 'HttpOnly', 'SameSite=Lax'])
-    for path in ['/', '/healthz', '/room/INVALID']:
+    for path in ['/', '/healthz', '/room/INVALID', '/tutorial', '/tutorial/round']:
         response = client.get(path, base_url=BASE)
         assert response.headers['X-Frame-Options'] == 'DENY'
     assert client.get('/embed-assets/../../app.py', base_url=BASE).status_code == 404
@@ -45,9 +45,15 @@ def test_embed_assets(asset):
 
 def test_tutorial_and_room_share_the_gameplay_client():
     html = app.test_client().get('/embed', base_url=BASE).get_data(as_text=True)
-    for name in ('house-playback', 'house', 'card-preview', 'table-preview'):
+    for name in ('house-playback', 'card-motion', 'house', 'card-preview', 'table-preview'):
         assert html.count(f'src="/static/js/{name}.js"') == 1
-    assert html.index('/static/js/tutorial.js') < html.index('/embed-assets/table.js')
+    tutorial = app.test_client().get('/tutorial', base_url=BASE).get_data(as_text=True)
+    assert app.test_client().get('/tutorial/round', base_url=BASE).get_data(as_text=True) == html
+    for page in (html, tutorial):
+        assert page.index('/static/js/house-playback.js') < page.index('/static/js/card-motion.js')
+        assert page.index('/static/js/card-motion.js') < page.index('/static/js/tutorial.js') < page.index('/static/embed/table.js')
+    client = app.test_client()
+    assert client.get('/embed-assets/table.js', base_url=BASE).data == client.get('/static/embed/table.js', base_url=BASE).data
     assert '/static/css/arcade-shell.css' in html
     assert '/embed-assets/motion.js' not in html
     assert '/embed-assets/playback.js' not in html

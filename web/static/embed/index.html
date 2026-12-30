@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#102a2b">
   <link rel="stylesheet" href="/static/css/arcade.css">
   <link rel="stylesheet" href="/static/css/arcade-table.css">
-  <link rel="stylesheet" href="/embed-assets/table.css">
+  <link rel="stylesheet" href="/static/embed/table.css">
   <link rel="stylesheet" href="/static/css/arcade-shell.css">
   <link rel="stylesheet" href="/static/css/arcade-embed.css">
   <script src="/static/arcade/deck.js"></script>
@@ -17,6 +17,10 @@
 </head>
 <body class="game-body embed-arcade">
   <main id="widget">
+    <header id="round-nav" hidden>
+      <span class="game-title"><span class="brand-mark" aria-hidden="true"></span>Cambio</span>
+      <a id="exit-round" href="/">Exit to lobby <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h7v2H3v10h5v2H1zm10 2 5 5-5 5v-3h-1V9H5V7h5V6h1z"/></svg></a>
+    </header>
     <section id="live-table" class="play-table" aria-label="Cambio" hidden>
       <header class="table-heading">
         <span id="turn-indicator" class="turn-indicator waiting"></span>
@@ -71,7 +75,7 @@
         </div>
       </div>
       <div class="controls lesson">
-        <div class="progress"><span id="step"></span><div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
+        <div class="progress"><span id="step"></span><div id="lesson-marks" aria-hidden="true"></div></div>
         <div aria-live="polite" aria-atomic="true">
           <h1 class="phase-title" id="title" tabindex="-1"></h1>
           <p class="prompt-text" id="instruction"></p>
@@ -90,11 +94,12 @@
   </main>
   <script src="/static/vendor/socket.io.min.js"></script>
   <script src="/static/js/house-playback.js"></script>
+  <script src="/static/js/card-motion.js"></script>
   <script src="/static/js/house.js"></script>
   <script src="/static/js/card-preview.js"></script>
   <script src="/static/js/table-preview.js"></script>
-  <script src="/embed-assets/card-face.js"></script>
+  <script src="/static/embed/card-face.js"></script>
   <script src="/static/js/tutorial.js"></script>
-  <script src="/embed-assets/table.js"></script>
+  <script src="/static/embed/table.js"></script>
 </body>
 </html>

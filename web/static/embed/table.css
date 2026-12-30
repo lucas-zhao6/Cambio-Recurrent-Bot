@@ -80,13 +80,9 @@ h1, h2, p, dl, dd { margin: 0; }
 #rules-body dd + dt { margin-top: 9px; }
 #rules-close { width: 100%; min-height: 40px; }
 
-@media (min-width: 521px) {
-  /* Keep the same bottom pair as the opening peek, even after a snap. */
-  .tutorial #hand :is([data-position="0"], [data-position="1"]) { grid-row: 2; }
-}
-@media (max-width: 520px) {
-  .tutorial .hand { grid-template-columns: none; grid-template-rows: auto; grid-auto-columns: var(--card-width); grid-auto-flow: column; }
-}
+/* Match the opening peek and keep every card in its original slot after a snap. */
+.tutorial #hand :is([data-position="0"], [data-position="1"]) { grid-row: 2; }
+.tutorial #hand :is([data-position="1"], [data-position="3"]) { grid-column: 2; }
 @media (max-width: 460px) {
   .play-table { padding: 9px 11px 16px; }
   .piles { margin: 14px auto; }

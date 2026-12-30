@@ -29,9 +29,15 @@ round at `/embed?play=1` and a link to the full game. Both entry points use
 the same private seat. The embed releases its room after the last move and
 keeps the results visible. Rematches belong to the full game.
 
+The full-page tutorial at `/tutorial` links to `/tutorial/round`. That route uses
+the same one-round client as the widget and returns to the lobby in the same
+tab after scoring. The home screen's Play a bot option starts a regular table.
+
 The portfolio owns the three-button launcher and its three-card fan. The full tutorial and
 the widget use the same lessons in `web/static/js/tutorial.js` and the same
-practice hand in `web/static/embed/table.js`. The widget's rules and private
+practice hand in `web/static/embed/table.js`. Change these once for both tutorials.
+The practice hand and real rounds share `web/static/js/card-motion.js` for
+draws, replacements, discards, peeks, snaps and calls. The widget's rules and private
 room setup live in `web/static/embed`. After practice, the embed uses the same
 decision and motion code as the room page in `web/static/js` (`house.js`,
 `house-playback.js`, `card-preview.js` and `table-preview.js`). Keep gameplay

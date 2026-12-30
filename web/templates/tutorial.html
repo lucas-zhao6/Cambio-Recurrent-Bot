@@ -36,22 +36,21 @@
             </div>
         </section>
         <section class="lesson" aria-labelledby="title">
-            <div class="progress"><span id="step"></span><div aria-hidden="true">{% for i in range(5) %}<i></i>{% endfor %}</div></div>
+            <div class="progress"><span id="step"></span><div id="lesson-marks" aria-hidden="true"></div></div>
             <div aria-live="polite" aria-atomic="true"><h1 id="title"></h1><p id="instruction"></p></div>
             <div id="guide-extra"></div>
             <div id="status" role="status"></div><div id="error" role="alert"></div>
             <nav aria-label="Tutorial actions">
                 <div id="actions"></div>
-                <button class="btn btn-primary" id="solo" data-bot="{{ web_bot_default }}" hidden><svg aria-hidden="true" class="icon"><use href="#bot-icon"/></svg> Play a bot</button>
+                <a class="btn btn-primary" id="try-round" href="{{ url_for('tutorial_round') }}" hidden><svg aria-hidden="true" class="icon"><use href="#bot-icon"/></svg> Try one round</a>
             </nav>
-            <div id="error-msg" role="alert"></div>
         </section>
     </main>
 </div>
 <script src="/static/arcade/deck.js"></script>
 <script src="/static/embed/card-face.js"></script>
-<script src="/static/vendor/socket.io.min.js"></script>
-<script src="/static/js/solo.js"></script>
+<script src="/static/js/house-playback.js"></script>
+<script src="/static/js/card-motion.js"></script>
 <script src="/static/js/tutorial.js"></script>
 <script src="/static/embed/table.js"></script>
 </body>

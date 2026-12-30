@@ -57,8 +57,6 @@ html:has(.embed-arcade), body.embed-arcade { background: #0b272b; }
 .practice-felt .piles::before, .practice-felt .piles::after { display: none; }
 .practice-felt .piles > div { flex-direction: column; gap: 9px; }
 .practice-felt #held-label { display: block; color: var(--amber); }
-#held .card { animation: reveal-draw 230ms ease-out; }
-@keyframes reveal-draw { from { transform: perspective(480px) rotateY(86deg); } }
 #practice .lesson { width: 100%; }
 .progress { display: flex; align-items: center; justify-content: space-between; color: var(--amber); font: 20px/1 var(--display); }
 .progress div { display: flex; gap: 8px; }
@@ -108,3 +106,84 @@ html:has(.embed-arcade), body.embed-arcade { background: #0b272b; }
 :lang(zh) :is(#rules h2, .player-zone .phase-title, #practice h1) { font: 650 20px/1.25 var(--body); }
 :lang(zh) :is(.player-zone .btn, #rules-close, #actions .btn) { font: 600 15px/1.35 var(--body); }
 :lang(zh) :is(.progress, #guide-extra dt, .practice-felt .seat-label, #help, .turn-indicator, .piles .pile-label) { font: 500 14px/1.3 var(--body); }
+
+/* The same one-round table fills the tutorial page outside the portfolio. */
+body.tutorial-round {
+  background: radial-gradient(ellipse, #08292a50, #061d22c9 80%), url('/static/arcade/marble.webp') center / cover fixed;
+}
+.tutorial-round #widget {
+  width: min(94%, 1120px);
+  min-height: 100svh;
+  padding-bottom: max(2svh, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+#round-nav, #round-nav > * { display: flex; align-items: center; }
+#round-nav { justify-content: space-between; min-height: clamp(52px, 9svh, 88px); }
+#exit-round { text-decoration: none; color: var(--cream); gap: 9px; font: 22px var(--display); min-height: 44px; }
+#exit-round:hover { color: var(--amber); }
+.tutorial-round #live-table {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(12px, 2svh, 24px) clamp(12px, 3vw, 36px);
+  border-radius: 22px;
+}
+.tutorial-round #live-table .piles { width: 100%; margin-block: 10px; }
+.tutorial-round #live-table #table-error:empty,
+.tutorial-round #live-table:has(#game-over:not(.hidden)) .table-heading { display: none; }
+.tutorial-round #game-over { margin: auto; font-size: clamp(14px, 2svh, 18px); }
+.tutorial-round #round-title { font-size: clamp(32px, 6svh, 56px); }
+.tutorial-round #game-over .go-winner { font: clamp(26px, 4svh, 38px)/1 var(--display); }
+.tutorial-round #game-over .go-buttons { margin-top: 24px; }
+.tutorial-round #game-over .btn { min-height: 48px; }
+.tutorial-round #practice { margin: auto; }
+@media (min-width: 580px) and (min-height: 610px) {
+  .tutorial-round #widget {
+    --own-width: clamp(53px, 8.5svh, 86px);
+    --other-width: clamp(40px, 6.4svh, 62px);
+    --pile-width: clamp(42px, 6.5svh, 65px);
+  }
+  .tutorial-round #live-table :is(.turn-indicator, #help, .opponent-name, .your-label) { font-size: 23px; }
+  .tutorial-round #live-table .phase-title { font-size: clamp(30px, 4.5svh, 44px); }
+  .tutorial-round #live-table .prompt-text { font-size: 16px; }
+  .tutorial-round #live-table .player-zone { gap: 32px; }
+  .tutorial-round #live-table .player-zone .btn { font-size: 23px; }
+  .tutorial-round #live-table .prompt-area { width: 265px; }
+  .tutorial-round #live-table .move-caption { font-size: 15px; }
+}
+@media (max-width: 580px) {
+  #round-nav .game-title { font-size: 31px; }
+  #round-nav .brand-mark { width: 18px; height: 25px; }
+  #exit-round { font-size: 20px; }
+  .tutorial-round #live-table { padding-inline: 10px; }
+}
+@media (max-width: 579px) and (min-height: 670px) {
+  .tutorial-round #widget {
+    --own-width: clamp(46px, 14vw, 58px);
+    --other-width: clamp(38px, 11vw, 46px);
+    --pile-width: clamp(39px, 11.5vw, 48px);
+  }
+}
+@media (min-width: 620px) and (max-height: 540px) {
+  .tutorial-round #widget { --other-width: 36px; --own-width: 43px; --pile-width: 34px; }
+  .tutorial-round #live-table {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-rows: auto auto auto 1fr auto auto;
+    column-gap: 10px;
+    align-items: center;
+    padding: 9px 16px;
+  }
+  .tutorial-round #live-table > * { grid-column: 1 / -1; }
+  .tutorial-round #live-table #opponents-area { grid-area: 4 / 1; }
+  .tutorial-round #live-table .piles { grid-area: 5 / 1; margin-block: 4px 7px; gap: 9px; }
+  .tutorial-round #live-table .player-zone { grid-area: 4 / 2 / 6; gap: 10px; }
+  .tutorial-round #live-table .player-zone .btn { font-size: 18px; padding: 5px; }
+  .tutorial-round #live-table #move-caption { grid-row: 6; margin-top: 0; }
+  .tutorial-round #live-table #game-over { grid-row: 1 / -1; padding: 0; }
+  .tutorial-round #game-over-results { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .tutorial-round #game-over-results > :not(.go-player) { grid-column: 1 / -1; }
+  .tutorial-round #game-over .go-buttons { margin-top: 4px; }
+}

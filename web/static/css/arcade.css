@@ -30,3 +30,13 @@ body button:disabled:not(.card) { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Card travel is sequenced in the browser for human and bot moves alike. */
+:is(.game-body,.full-guide) .card.motion-card { position:fixed!important; transition:none; z-index:150; pointer-events:none; margin:0; transform-origin:top left; box-shadow:0 10px 26px #061d2855; }
+.motion-source { visibility:hidden; }
+.motion-target { box-shadow:0 0 0 3px var(--gold),0 0 24px #e6c47d70 !important; }
+.motion-eye { position:absolute; inset:0; display:grid; place-items:center; border-radius:inherit; background:#194b40e8; color:var(--gold); }
+.motion-eye svg { width:30px; height:30px; }
+.motion-cambio { box-shadow:0 0 0 3px var(--gold),0 8px 30px #dcb65b66 !important; }
+#practice[aria-busy="true"] .card.playable { outline: none; filter: none; cursor: default; }
+@media(prefers-reduced-motion:reduce) { .motion-card { transform:none !important; } }

@@ -197,8 +197,10 @@ function setPlaybackBusy(busy) {
         document.getElementById('prompt-buttons').innerHTML = '';
         document.getElementById('phase-title').textContent = tableText('On the table','牌桌动态');
     } else {
-        document.querySelectorAll('.motion-card,.motion-eye').forEach(e => e.remove());
-        document.querySelectorAll('.motion-source,.motion-target').forEach(e => e.classList.remove('motion-source','motion-target'));
+        // Each flight and peek cleans itself up. A background round in the
+        // widget must not clear an in-progress tutorial move.
+        document.querySelectorAll('.motion-held').forEach(e => e.remove());
+        document.querySelectorAll(':is(.motion-source,.motion-target):not(#practice *)').forEach(e => e.classList.remove('motion-source','motion-target'));
         const caption = document.getElementById('move-caption');
         if (caption) caption.classList.add('hidden');
     }
@@ -737,46 +739,7 @@ function heldRect(state, owner) {
         if (prompt) return prompt.getBoundingClientRect();
     }
     const hand = owner === state.your_index ? document.getElementById('your-hand') : document.querySelector(`.opponent[data-owner="${owner}"] .opp-hand-grid`);
-    const r = (hand || document.querySelector('.table-center')).getBoundingClientRect();
-    const width = 50, center = r.left + r.width / 2;
-    // Leave room for the outward arc when the last opponent replaces a card.
-    // A hand scrolled offscreen should still draw from its own position.
-    const left = r.right <= innerWidth ? Math.min(center + 36, innerWidth - width - 32) : center + 36;
-    return {left, top:r.top + 12, width, height:68};
-}
-
-function motionCard(data, rect) {
-    const card = document.createElement('div');
-    card.className = 'card motion-card ' + (data?.rank ? `card-face ${getSuitClass(data.suit)}` : 'card-back');
-    card.setAttribute('aria-hidden','true');
-    if (data?.rank) card.innerHTML = buildCardInner(data.rank,data.suit);
-    Object.assign(card.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`});
-    document.body.appendChild(card);
-    return card;
-}
-
-async function runMotion(element, frames, duration, signal) {
-    if (signal.aborted) return;
-    const animation = element.animate(frames, {duration,easing:'cubic-bezier(.3,.05,.2,1)',fill:'forwards'});
-    const cancel = () => animation.cancel();
-    signal.addEventListener('abort',cancel,{once:true});
-    try { await animation.finished; } catch (_) { /* Restart/reconnect cancels old visuals. */ }
-    finally { signal.removeEventListener('abort',cancel); }
-}
-
-async function flyCard(data, from, to, signal, bend=0, duration=1200) {
-    if (!from || !to || signal.aborted) return;
-    const ghost = motionCard(data, from);
-    const dx = to.left - from.left, dy = to.top - from.top;
-    const scaleX = to.width/from.width, scaleY = to.height/from.height;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const frames = reduced ? [{opacity:0},{opacity:1},{opacity:0}] : [
-        {transform:'translate(0,0) rotate(0deg)'},
-        {transform:`translate(${dx/2+bend}px,${dy/2-22}px) rotate(${bend ? 8 : -5}deg)`,offset:.5},
-        {transform:`translate(${dx}px,${dy}px) rotate(0deg) scale(${scaleX},${scaleY})`}
-    ];
-    try { await runMotion(ghost, frames, duration, signal); }
-    finally { ghost.remove(); }
+    return heldRectForHand(hand || document.querySelector('.table-center'));
 }
 
 // Visible clipping for an in-hand card, including overflow grids and the
@@ -832,7 +795,15 @@ async function rearrangeSnapHands(before, after, move, signal) {
         entry.target.classList.add('motion-source','hand-slide-target');
         document.body.appendChild(entry.ghost);
     }
-    await CambioPlayback.slideSlots(entries,signal,{reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,skipStationary:true});
+    // A successful opponent snap only needs a short slide inside its seat.
+    // Keep the usual travel time when a penalty can expand the whole layout.
+    const recenter = before.opponents.length > 1 && move.actor !== before.your_index &&
+        move.attempts.every(attempt => attempt.correct);
+    await CambioPlayback.slideSlots(entries, signal, {
+        duration: recenter ? 360 : undefined,
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        skipStationary: true
+    });
 }
 
 function moveCaption(move, before, after) {
@@ -892,10 +863,8 @@ async function animateMove(before, after, signal) {
             const target = old?.getBoundingClientRect();
             const from = origin(owner);
             hide(old);
-            await Promise.all([
-                flyCard(after.discard_top,target,discard,signal,-24),
-                flyCard(owner === before.your_index ? before.held : null,from,target,signal,24)
-            ]);
+            const held = owner === before.your_index ? before.held : null;
+            await flyReplacement(held,after.discard_top,from,target,discard,signal);
         } else if (move.kind === 'swap') {
             const [a,b] = move.slots;
             const left = slotElement(before,...a), right = slotElement(before,...b);
@@ -918,7 +887,7 @@ async function animateMove(before, after, signal) {
                     const who = move.actor === before.your_index ? 'You' : before.opponents.find(p=>p.index===move.actor)?.name || 'Player';
                     caption.textContent = tableText(`${who}: checking against ${move.targetRank}`,
                         `正在核对${who === 'You' ? '你' : who}的牌是否与 ${move.targetRank} 匹配`);
-                    await flyCard(observedCard(before,move.actor,attempt.position),from,attemptDiscard,signal,0,550);
+                    await flyCard(observedCard(before,move.actor,attempt.position),from,attemptDiscard,signal);
                     if (signal.aborted) return;
                     const face = motionCard(attempt.card,attemptDiscard);
                     try {
@@ -926,7 +895,7 @@ async function animateMove(before, after, signal) {
                             `${attempt.card.rank} ${attempt.correct ? 'matches' : 'does not match'} ${move.targetRank}${attempt.correct ? '' : ' — returns to hand'}`,
                             `${attempt.card.rank} 与 ${move.targetRank} ${attempt.correct ? '匹配' : '不匹配，退回手牌'}`);
                         if (attempt.correct) {
-                            await CambioPlayback.pause(450,signal);
+                            await holdSnapMatch(signal);
                             snapTop?.remove(); snapTop=face;
                         }
                         else {
@@ -937,7 +906,7 @@ async function animateMove(before, after, signal) {
                         }
                     } finally { if (!attempt.correct) face.remove(); }
                     if (!attempt.correct && !signal.aborted) {
-                        await flyCard(attempt.card,attemptDiscard,from,signal,0,500);
+                        await flyCard(attempt.card,attemptDiscard,from,signal);
                         el?.classList.remove('motion-source');
                     }
                 },
@@ -975,26 +944,14 @@ async function animateMove(before, after, signal) {
                     reduced:matchMedia('(prefers-reduced-motion: reduce)').matches},signal);
             }
         } else if (move.kind === 'peek') {
-            await Promise.all(move.slots.map(async slot => {
-                const el = slotElement(before,...slot);
-                if (el) {
-                    el.classList.add('motion-target');
-                    const eye = document.createElement('span');
-                    eye.className = 'motion-eye';
-                    eye.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
-                    el.appendChild(eye);
-                    await runMotion(eye,[{opacity:0,transform:'scale(.7)'},{opacity:1,transform:'scale(1)',offset:.3},{opacity:1}],1200,signal);
-                    eye.remove();
-                    el.classList.remove('motion-target');
-                }
-            }));
+            await Promise.all(move.slots.map(slot => peekCard(slotElement(before,...slot),signal)));
+        } else if (move.kind === 'call') {
+            await showCambioCall(document.querySelector('.play-table'),signal);
         } else {
-            if (move.kind === 'call') document.querySelector('.play-table').classList.add('motion-cambio');
-            await CambioPlayback.pause(move.kind === 'call' ? 1500 : 650,signal);
+            await CambioPlayback.pause(650,signal);
         }
     } finally {
         snapTop?.remove();
         sources.forEach(el => el.classList.remove('motion-source'));
-        document.querySelector('.play-table').classList.remove('motion-cambio');
     }
 }

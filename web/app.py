@@ -89,6 +89,12 @@ def tutorial():
     return render_template('tutorial.html')
 
 
+@app.get('/tutorial/round')
+def tutorial_round():
+    # Use the widget's one-round client, with the normal full-page headers.
+    return app.send_static_file('embed/index.html')
+
+
 @app.get('/room/<code>')
 def room_page(code):
     try: room = registry.get(code)

@@ -64,7 +64,9 @@ main { flex: 1; display: grid; grid-template-columns: 1fr clamp(340px, 33vw, 465
 .card.empty { border: 2px dashed #c7ebd071; color: #c2dfcd; font: 16px var(--display); box-shadow: none; }
 #deck .card { box-shadow: 0 2px #d4af76, 0 4px #152f39, 0 6px #d4af76, 0 8px #09232b; }
 #deck-label { transform: translateY(4px); }
-#held .card { animation: reveal 230ms ease-out; }
+#practice .card { position: relative; }
+.full-guide .card.motion-card { background: #092536 url('/static/arcade/deck/back.webp') center / 100% 100%; }
+.full-guide .card.motion-card img { height: 100%; }
 body .playable, body .card.playable:focus-visible {
   cursor: pointer;
   outline: 3px solid var(--amber);
@@ -73,8 +75,7 @@ body .playable, body .card.playable:focus-visible {
   transition: transform 150ms ease-out;
 }
 body .card.playable:focus-visible { outline-style: double; outline-width: 5px; }
-.playable:is(:hover,:active), .selected { transform: translateY(-5px); }
-@keyframes reveal { from { transform: perspective(480px) rotateY(86deg); } }
+.playable:is(:hover,:active), .selected { transform: translateY(-3px); }
 .lesson { align-self: center; padding: 15px 0; font-size: clamp(17px, 1.4vw, 21px); line-height: 1.4; }
 .progress { font: 23px/1 var(--display); color: var(--amber); margin-bottom: 1.2em; }
 .progress div { display: flex; gap: 9px; }
@@ -89,9 +90,10 @@ dd { margin: 0; color: var(--cream); }
 nav, #actions { gap: 14px; }
 nav { margin-top: 1.5em; }
 #actions { display: contents; }
+nav .btn:disabled { opacity: .5; box-shadow: none; }
 nav .btn { padding: 10px 15px; min-height: 48px; }
 .btn-primary { order: 1; flex: 1; }
-#error-msg { color: #ffaf93; margin-top: .75em; }
+#try-round { display: flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none; }
 @media (max-width: 760px) and (orientation: portrait), (max-width: 580px) {
   #widget { padding-inline: 16px; }
   header { height: 50px; }
@@ -102,17 +104,16 @@ nav .btn { padding: 10px 15px; min-height: 48px; }
   .felt::before { inset: 4px; border-radius: 14px; }
   .cards { gap: 4px; }
   .station { gap: 5px; }
-  #opponent { --size: clamp(28px, min(4svh, 9vw), 54px); grid-template-columns: repeat(4, var(--size)); }
-  #opponent .card { grid-area: auto; }
+  #opponent { --size: clamp(28px, min(4svh, 9vw), 54px); }
   .lesson { padding: 0; font-size: 16px; line-height: 1.25; }
   .progress { font-size: 19px; margin-bottom: 7px; }
   h1 { font-size: 35px; margin-bottom: 5px; }
+  #instruction { min-height: 2.5em; }
   p, dl { margin: 0 0 9px; }
   dl { padding: 7px 0; gap: 3px 15px; }
   dt { font-size: 18px; }
   nav { margin-top: 12px; }
   nav .btn { min-height: 44px; padding: 7px 12px; }
-  #error-msg:empty { display: none; }
 }
 @media (max-height: 700px) and (max-width: 580px), (max-height: 510px) {
   .felt { --size: 42px; gap: 6px; }
@@ -130,8 +131,6 @@ nav .btn { padding: 10px 15px; min-height: 48px; }
   .lesson { font-size: 15px; }
   nav, dl, p { margin: 5px 0; padding: 0; }
   .station { gap: 5px; }
-  #opponent { grid-template-columns: repeat(4, var(--size)); }
-  #opponent .card { grid-area: auto; }
 }
 
 html { background-color: #082226; }
@@ -141,12 +140,17 @@ html { background-color: #082226; }
   .values { grid-template-columns: repeat(5,auto); gap: 4px; text-align: center; }
   .values dd { grid-row: 2; }
 }
-@media (max-width:580px) and (max-height:740px) {
+/* Keep the two-row opponent hand and the lesson actions in view together. */
+@media (max-width:580px) and (min-height:771px) and (max-height:880px) {
+  .felt { --size: min(5.5svh, 13.5vw); padding-block: 8px; gap: 4px; }
+  #opponent { --size: 28px; }
+}
+@media (max-width:580px) and (max-height:770px) {
   main { gap: 14px; }
   .felt { display: grid; grid-template-columns: 1fr auto; align-content: center; gap: 16px 8px; --size: clamp(40px, 7.4svh, 51px); }
   .felt > .station:last-child { grid-area: 1 / 2 / 3; align-self: center; }
   #opponent-label { display: block; }
-  #opponent { --size: 23px; }
+  #opponent { --size: 25px; }
   .piles { --size: clamp(33px, 10.6vw, 45px); gap: 8px; font-size: 14px; }
   .piles .empty { font-size: 13px; }
   #held-label { white-space: normal; }
@@ -168,6 +172,10 @@ html { background-color: #082226; }
   h1 { font-size: 29px; }
   nav { margin-top: 8px; }
 }
+@media (max-width:359px) and (max-height:600px) {
+  #opponent-label { display: none; }
+  .felt { padding-block: 7px; }
+}
 @media (min-width:581px) and (max-height:510px) {
   .felt { --size: 39px; gap: 2px; }
   #opponent { --size: 25px; }
@@ -177,4 +185,9 @@ html { background-color: #082226; }
   #guide-extra p { margin: 6px 0; }
   nav .btn { min-height: 44px; padding: 6px 12px; }
   nav { margin-top: 8px; }
+}
+@media (min-width:581px) and (max-height:390px) {
+  header { height: 44px; }
+  #widget { padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  .felt { --size: 35px; }
 }

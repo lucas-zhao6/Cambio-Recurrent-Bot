@@ -21,9 +21,26 @@ def test_tutorial_uses_shared_practice_without_opening_a_room(server):
     html = response.get_data(as_text=True)
     assert 'class="full-guide"' in html
     assert '<iframe' not in html
-    assert 'id="solo" data-bot="' + server.web_bot_default() + '"' in html
+    assert 'id="try-round" href="/tutorial/round" hidden' in html
+    assert 'Try one round' in html
+    assert '/static/js/solo.js' not in html and 'socket.io.min.js' not in html
     assert html.index('/static/js/tutorial.js') < html.index('/static/embed/table.js')
     assert '/static/js/house.js' not in html
+    assert not server.registry.rooms
+
+
+def test_tutorial_round_uses_private_table_without_the_portfolio_server(server):
+    client = server.app.test_client()
+    page = client.get('/tutorial/round')
+    assert page.status_code == 200
+    assert page.headers['X-Frame-Options'] == 'DENY'
+    html = page.get_data(as_text=True)
+    assert 'id="exit-round" href="/"' in html
+    assert 'id="live-table"' in html
+    for file in ['table.css', 'card-face.js', 'table.js']:
+        path = '/static/embed/' + file
+        assert path in html and client.get(path).status_code == 200
+    assert '/static/js/solo.js' not in html
     assert not server.registry.rooms
 
 
@@ -36,6 +53,7 @@ def test_live_game_has_both_reference_panels_and_end_confirmation(server, monkey
     html = host.http.get('/room/' + room.code).get_data(as_text=True)
     assert html.count('class="reference-content"') == 2
     assert html.count('id="end-game"') == 1
+    assert html.index('/static/js/card-motion.js') < html.index('/static/js/house.js')
     assert 'id="start-menu"' not in html
 
 

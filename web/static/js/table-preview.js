@@ -168,7 +168,8 @@
         return {syncRoom, followButton, updateViewport, media, setMode};
     }
 
-    // Headers follow occupied columns only; the hand's reserved grid never moves.
+    // A single hand can move its label freely. Neighboring opponents keep
+    // their labels at the center of their seats and move the cards together.
     const headerSpans=new Map();
     let headerRound=null;
     const seats=()=>[hand,...rail.querySelectorAll('.opponent')];
@@ -181,15 +182,24 @@
         }));
     }
     function alignHeaders(previous){
-        for(const seat of seats()){
+        const players=seats();
+        for(const seat of players){
             const grid=seat.querySelector('.hand-grid,.opp-hand-grid');
             if(!grid?.classList.contains('fixed-slots'))continue;
             const label=seat.querySelector('.your-label,.opponent-name'),key=seatKey(seat);
             const columns=[...grid.children].map(card=>Number(card.style.gridColumn)).filter(Number.isFinite);
             // An empty hand keeps its last center; a fresh empty snapshot uses the opening footprint.
             const span=columns.length?[Math.min(...columns),Math.max(...columns)]:(headerSpans.get(key)||[1,2]);
-            headerSpans.set(key,span);
             const style=getComputedStyle(grid),cardWidth=parseFloat(style.gridTemplateColumns),gap=parseFloat(style.columnGap)||0;
+            if(seat!==hand && players.length>2){
+                // Shift by the distance between the two midpoints. Keep empty
+                // interior columns and the actual slot IDs used by playback.
+                const tracks=grid.classList.contains('wide-hand')?3:2;
+                const shift=columns.length?(tracks+1-span[0]-span[1])*(cardWidth+gap)/2:0;
+                grid.style.setProperty('--column-shift',`${shift}px`);
+                continue;
+            }
+            headerSpans.set(key,span);
             const occupiedLeft=grid.getBoundingClientRect().left-seat.getBoundingClientRect().left+(parseFloat(style.paddingLeft)||0)+(span[0]-1)*(cardWidth+gap);
             const occupiedWidth=(span[1]-span[0]+1)*cardWidth+(span[1]-span[0])*gap;
             // Keep the name/wins readable even when only one column remains.
