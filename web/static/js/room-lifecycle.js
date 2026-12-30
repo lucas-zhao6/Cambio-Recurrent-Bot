@@ -13,9 +13,18 @@
     socket.on('room_joined',data=>controls(data.is_host));
     socket.on('lobby_state',data=>controls(data.is_host));
     socket.on('recovery_state',data=>{if(typeof PLAYER_ID!=='undefined')controls(data.host_seat===PLAYER_ID);});
-    document.querySelectorAll('[data-end-table]').forEach(button=>{
-        button.onclick=()=>{if(!closed)socket.emit('end_table',{room_code:ROOM_CODE});};
-    });
+    const confirmEnd = document.getElementById('end-game');
+    if (confirmEnd) {
+        document.querySelectorAll('[data-end-table]').forEach(button=>{
+            button.onclick=()=>{
+                confirmEnd.returnValue = '';
+                confirmEnd.showModal();
+            };
+        });
+        confirmEnd.addEventListener('close', () => {
+            if(!closed && confirmEnd.returnValue==='end') socket.emit('end_table',{room_code:ROOM_CODE});
+        });
+    }
     socket.on('room_closed',data=>{
         const code=typeof ROOM_CODE!=='undefined'?ROOM_CODE:room?.code;
         if(closed || data.code!==code)return;

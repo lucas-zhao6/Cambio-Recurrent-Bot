@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Learn to play · Cambio</title>
+    <link rel="icon" href="/static/arcade/deck/joker.webp" type="image/webp">
+    <meta name="theme-color" content="#102a2b">
+    <link rel="stylesheet" href="/static/css/arcade.css">
+    <link rel="stylesheet" href="/static/css/arcade-shell.css">
+    <link rel="stylesheet" href="/static/css/tutorial.css">
+</head>
+<body class="full-guide">
+{% include 'arcade-icons.html' %}
+<div id="widget">
+    <header>
+        <a href="/" class="game-title"><span class="brand-mark" aria-hidden="true"></span>Cambio</a>
+        <a class="exit" href="/">Exit tutorial <svg class="icon" aria-hidden="true"><use href="#exit-icon"/></svg></a>
+    </header>
+    <main id="practice">
+        <section class="felt" aria-label="Practice table">
+            <div class="inlay" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div class="station">
+                <div id="opponent-label"></div>
+                <div class="cards" id="opponent"></div>
+            </div>
+            <div class="piles">
+                <div class="station"><div id="deck"></div><div id="deck-label"></div></div>
+                <div class="station"><div id="discard"></div><div id="discard-label"></div></div>
+                <div class="station" id="held-wrap" hidden><div id="held"></div><div id="held-label"></div></div>
+            </div>
+            <div class="station">
+                <div id="you-label"></div>
+                <div class="cards" id="hand"></div>
+            </div>
+        </section>
+        <section class="lesson" aria-labelledby="title">
+            <div class="progress"><span id="step"></span><div aria-hidden="true">{% for i in range(5) %}<i></i>{% endfor %}</div></div>
+            <div aria-live="polite" aria-atomic="true"><h1 id="title"></h1><p id="instruction"></p></div>
+            <div id="guide-extra"></div>
+            <div id="status" role="status"></div><div id="error" role="alert"></div>
+            <nav aria-label="Tutorial actions">
+                <div id="actions"></div>
+                <button class="btn btn-primary" id="solo" data-bot="{{ web_bot_default }}" hidden><svg aria-hidden="true" class="icon"><use href="#bot-icon"/></svg> Play a bot</button>
+            </nav>
+            <div id="error-msg" role="alert"></div>
+        </section>
+    </main>
+</div>
+<script src="/static/arcade/deck.js"></script>
+<script src="/static/embed/card-face.js"></script>
+<script src="/static/vendor/socket.io.min.js"></script>
+<script src="/static/js/solo.js"></script>
+<script src="/static/js/tutorial.js"></script>
+<script src="/static/embed/table.js"></script>
+</body>
+</html>

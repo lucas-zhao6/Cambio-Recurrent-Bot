@@ -1,0 +1,231 @@
+/* Full-room chrome. Card positions and movement stay with the shared renderer. */
+.game-body .game-header { border: 0; padding: 0; }
+.game-body :is(.game-header, .room-toolbar) { gap: 14px; }
+.game-body .room-toolbar { flex: 1; gap: 15px; }
+.game-body .room-toolbar a { letter-spacing: .02em; font-weight: 400; font-size: 23px; }
+.game-body .room-toolbar a:hover { color: var(--amber); }
+.game-body #connection-status { font: 18px/1 var(--display); }
+.game-body .room-toolbar .btn { min-height: 38px; font-size: 20px; }
+.game-body #invite-button { min-width: 134px; }
+#invite-button .icon { margin-right: .2em; width: .85em; }
+.game-body .game-header .turn-indicator { padding: 8px 14px; font: 400 22px/1 var(--display); }
+.game-body .game-header .turn-indicator::before { border-radius: 0; transform: rotate(45deg); vertical-align: 3px; }
+.game-body .play-table {
+  background: radial-gradient(ellipse at 50% 42%, #176354cd, #103f3bee 78%, #092729), #124c47 url('/static/arcade/marble.webp') center / cover;
+  border: 2px solid #ceab6c;
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 5px #09292f, inset 0 0 0 6px #dab45c70, 0 5px 0 #091c21;
+}
+.game-body .play-table .player-name-line { font: 21px/1 var(--display); color: var(--cream); letter-spacing: 0; height: 21px; }
+.game-body .play-table .player-name-text { text-transform: none; font: inherit; }
+.game-body .play-table .player-wins { color: #fbd38b; font: 16px/1 var(--display); }
+.game-body .opponent-name .opp-card-count { color: #bcdcd0; font: 500 12px/14px var(--body); }
+.game-body .table-center .pile-label { font: 20px/1 var(--display); color: #fae9bf; letter-spacing: 0; text-transform: none; }
+.game-body .table-center .empty-label { font: 15px/1 var(--display); color: #c9d9c9; }
+.game-body .play-table .deck-card { box-shadow: 1px 2px #e1c38a, 2px 4px #172433, 3px 6px #cca05a, 4px 8px #092123; }
+.game-body .table-center::before, .game-body .table-center::after { width: 70px; background: #f0cf834a; }
+.game-body .player-zone :is(.prompt-text, .prompt-card-desc), .game-body .move-caption { font: 500 15px/1.35 var(--body); }
+.game-body .overflow-hand::after { font: 16px/1 var(--display); }
+
+/* Keep the two disclosure buttons in normal flow, including while expanded. */
+.game-body .table-references details[open] { background: transparent; border: 0; padding: 0; }
+.game-body .table-references summary, .game-body .recovery-policy summary, .game-body .card-visibility-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  min-height: 42px;
+  color: #d1e7d8;
+  font: 20px/1 var(--display);
+  list-style: none;
+  cursor: pointer;
+}
+.game-body summary::-webkit-details-marker { display: none; }
+.game-body summary .icon { color: var(--mint); width: 18px; }
+.game-body details[open] summary, .game-body details[open] summary .icon, .game-body summary:hover { color: var(--amber); }
+.game-body .table-references summary::after { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 2px 2px 0 0; transform: translateY(2px) rotate(-45deg); }
+.game-body .table-references details[open] summary::after { transform: translateY(-2px) rotate(135deg); }
+.game-body .card-visibility-control { margin-left: auto; }
+.game-body .card-visibility-control small { color: #a5cbbc; font-size: .87em; }
+.game-body .card-visibility-control input { height: 18px; width: 34px; background: #294845; border-color: #7ea99d; }
+.game-body .card-visibility-control input::after { height: 12px; width: 12px; background: var(--cream); transition: left .15s ease-out; }
+.game-body .card-visibility-control input:checked { background: var(--amber); border-color: #edb96c; }
+.game-body .card-visibility-control input:checked::after { left: 18px; background: #142b2c; }
+.game-body .reference-content { font: 500 15px/1.45 var(--body); color: #deebd8; }
+.game-body .reference-content h3 { margin: 0 0 .4em; font: 32px/1 var(--display); color: var(--cream); }
+.game-body .reference-content .presence { margin-bottom: 16px; }
+.game-body .participant-chip :is(.player-name-line,span) { font-size: 13px; }
+.game-body .reference-content li { line-height: 1.45; }
+.game-body .reference-content .rules-powers { font-size: inherit; margin-block: 8px; display:grid; grid-template-columns: auto 1fr; gap: 5px 14px; }
+.game-body .rules-powers dt, .game-body .score-key dt { font: 20px/1.1 var(--display); color: var(--amber); }
+.game-body .reference-content dd { margin: 0; }
+.game-body .score-key { display: grid; grid-template-columns: repeat(5,auto); gap: 5px; text-align: center; padding: 12px 0; border-block: 1px solid var(--line); }
+.game-body .score-key dd { grid-row: 2; }
+.game-body .rules-note { font-size: 13px; }
+.game-body .reference-content:focus-visible { outline: 2px solid var(--mint); }
+.game-body .reference-content, .game-body .chat-panel, .game-body #mobile-sheet, .game-body :is(#end-game, #share-game) {
+  animation: enter-room-panel 150ms ease-out;
+}
+@keyframes enter-room-panel { from { opacity: .3; transform: translateY(5px); } }
+
+/* The log fills the rail when there's nobody else to chat with. */
+.game-body.bot-match :is(#table-chat, #chat-toggle) { display: none; }
+.game-body .table-sidebar :is(.table-chat, .log-section) { background: #112b2ef5; border-radius: 10px; border: 1px solid #48665f; }
+.game-body.inline-table-preview :is(.log-title, .chat-heading strong) { font: 25px/1 var(--display); color: var(--cream); }
+.game-body :is(.log-title,.chat-heading) .icon { width: 18px; color: var(--mint); vertical-align: -.24em; margin-right: 4px; }
+.game-body.inline-table-preview .log-entry { font: 500 14px/1.4 var(--body); padding-block: 12px; }
+.game-body .log-entry .log-turn { font: 18px/1 var(--display); color: var(--mint); letter-spacing: 0; text-transform: none; }
+.game-body .log-entry:first-child .log-turn { color: var(--amber); }
+.game-body .chat-panel :is(.chat-message p, .chat-empty, #chat-input, .chat-meta strong) { font: 500 15px/1.4 var(--body); }
+.game-body .chat-panel .chat-meta strong { color: var(--amber); }
+.game-body.inline-table-preview .chat-panel :is(.chat-heading span, #chat-count, .chat-meta, .chat-status) { font-size: 12px; }
+.game-body .chat-composer #chat-input { border-radius: 7px; }
+.game-body .chat-composer #chat-send:disabled { background: #2b494a; border-color: transparent; box-shadow: none; opacity: 1; color: #a7bbac; }
+.game-body :is(#end-game, #share-game) { margin: auto; padding: 24px; background: var(--panel); color: var(--cream); border: 2px solid var(--brass); width: min(92vw,390px); border-radius: 10px; }
+#end-heading, #share-heading { margin: 0; font: 40px/.98 var(--display); }
+#end-game p { margin: 16px 0 22px; font: 500 16px/1.4 var(--body); }
+#share-game label { display: block; margin: 14px 0 8px; }
+#share-game input { width: 100%; padding: 10px; font: 500 16px/1.4 var(--body); border-radius: 4px; border: 1px solid #83a995; background: #11292d; color: var(--cream); }
+#share-game button { width: 100%; margin-top: 20px; padding: 10px; }
+#end-game form div { display: flex; gap: 12px; }
+#end-game button { flex: 1; padding: 10px 6px; min-height: 46px; }
+#end-game button[value=end] { background: #a6312c; color: var(--cream); border-color: #e8765e; box-shadow: 0 3px #661d19; }
+.game-body .game-over-panel { max-height: calc(100dvh - 28px); overflow: auto; }
+.game-body .game-over-panel .go-winner { font: 28px/1 var(--display); }
+.game-body .game-over-panel .go-player { font: 500 15px/1.45 var(--body); }
+@media (min-width:680px) {
+  .game-body.inline-table-preview .game-container { padding-block: 10px 4px; gap: 12px; }
+  .game-body .game-header .room-toolbar { padding-left: 16px; border-left: 1px solid #658a79; }
+  .game-body.inline-table-preview .game-layout { grid-template-rows: minmax(min-content, 1fr) 42px; gap: 10px 20px; }
+  .game-body.inline-table-preview .play-table { min-height: 0; padding: 18px 22px 12px; }
+  .game-body.inline-table-preview .table-center .card { width: 46px; height: 64px; }
+  .game-body .play-table .table-center { padding: 9px 0 13px; }
+  .game-body .player-zone .prompt-buttons .btn { font-size: 22px; }
+}
+@media (min-width:960px) and (min-height:740px) {
+  .game-body.inline-table-preview { --own-card-w: clamp(70px,9.6vh,96px); --own-card-h: calc(var(--own-card-w) * 1.38); --opp-card-w: clamp(48px,6.65vh,67px); --opp-card-h: calc(var(--opp-card-w) * 1.38); }
+  .game-body.inline-table-preview .table-center .card { width: var(--own-card-w); height: var(--own-card-h); }
+}
+@media (min-width:680px) and (max-width:959px) {
+  .game-body.inline-table-preview .game-layout { grid-template-rows: minmax(min-content,1fr) auto auto; }
+  .game-body.inline-table-preview .table-references { grid-row: 2; }
+  .game-body.inline-table-preview .table-sidebar { grid-row: 3; display: grid; grid-template-columns: repeat(auto-fit,minmax(270px,1fr)); height: 288px; min-height: 0; }
+  .game-body.inline-table-preview .game-container { padding-inline: 14px; }
+  .game-body .game-header { gap: 8px; flex-wrap: wrap; }
+  .game-body .game-header .room-toolbar { gap: 8px; padding-left: 8px; min-width: 340px; }
+  .game-body .room-toolbar a { font-size: 18px; }
+  .game-body .game-header .turn-indicator { font-size: 18px; padding-inline: 8px; }
+  .game-body .table-references { gap: 14px; }
+  .game-body .table-references summary, .game-body .card-visibility-control { font-size: 18px; }
+}
+@media (max-width:679px) {
+  .game-body .game-header .turn-indicator { font-size: 18px; padding: 6px 9px; }
+  .game-body .game-header #compact-connection { font: 16px/1 var(--display); }
+  .game-body .game-header .brand-mark { width: 17px; height: 24px; }
+  .game-body .play-table { border-radius: 14px; box-shadow: inset 0 0 0 3px #09292f, inset 0 0 0 4px #dab45c70; }
+  .game-body .player-zone :is(.prompt-text, .prompt-card-desc) { font-size: 14px; }
+  .game-body .play-table .player-name-line { font-size: 19px; height: 19px; }
+  .game-body .play-table .player-wins { font-size: 15px; }
+  .game-body .table-center .pile-label { font-size: 18px; }
+  .game-body .table-center .empty-label { font-size: 14px; }
+  .game-body .mobile-table-nav { grid-template-columns: repeat(4,1fr); }
+  .game-body.bot-match .mobile-table-nav { grid-template-columns: repeat(3,1fr); }
+  .game-body .mobile-table-nav > button { padding-inline: 2px; }
+  .game-body .mobile-table-info .room-toolbar { display: grid; grid-template-columns: 1fr auto; gap: 12px 6px; }
+  .game-body .mobile-table-info .room-toolbar button { font-size: 18px; min-width: 0; }
+  .game-body .mobile-table-info .card-visibility-control { font-size: 17px; }
+  .game-body .chat-panel .chat-composer #chat-input { font-size: 16px; }
+  .game-body .score-key dt { font-size: 17px; }
+  .game-body .score-key dd { font-size: 13px; }
+  .game-body .mobile-sheet-content .reference-content { font-size: 14px; }
+  .game-body .mobile-sheet-content .recovery-policy { margin: 8px 0; border-block: 1px solid var(--line); border-radius: 0; }
+  .game-body .mobile-sheet-content .recovery-policy .reference-content { padding-block: 8px; }
+}
+
+.game-body, .game-body :is(select, textarea, input) { font-family: var(--body); }
+.game-body .play-table .card-clickable { transition: box-shadow .14s ease-out; }
+.game-body .play-table .card-clickable:hover, .game-body .play-table .card-selected { box-shadow: 0 0 0 3px var(--amber),0 0 15px #fbd17375 !important; }
+.game-body .game-over-panel .go-title { font-size: 25px; margin: 0 0 8px; color: var(--mint); }
+.game-body .go-title .icon { color: var(--amber); font-size: 16px; vertical-align: 0; }
+.game-body .game-over-panel .go-winner { font-size: clamp(34px, 6vw, 46px); margin-bottom: 6px; overflow-wrap: anywhere; }
+.game-body .game-over-panel p { font: 500 14px/1.35 var(--body); }
+.game-body .game-over-panel .go-player > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 7px; }
+.game-body .go-player .player-name-line, .game-body .go-player .final-score { font: 23px/1 var(--display); min-width: 0; }
+.game-body .go-player .final-score { flex: none; }
+.game-body .go-winner-row .final-score { color: var(--amber); }
+.game-body .go-player .player-wins { color: #b3d9ca; font: 17px/1 var(--display); }
+.game-body .go-buttons .btn-end-table { width: 100%; background: none; box-shadow: none; border: none; font-size: 20px; }
+.game-body .go-buttons .btn-end-table:hover { color: #ffb69c; }
+.game-body .go-buttons .btn:not(.btn-end-table) { flex: 1; padding-inline: 6px; }
+.game-body .go-buttons .btn { white-space: nowrap; }
+.game-body.bot-match:not(.mobile-table-preview) .table-sidebar .log-section { flex: 1; }
+@media(min-width:960px) {
+  .game-body .game-header .turn-indicator { min-width: 162px; text-align: center; }
+  .game-body .table-sidebar .game-log { scrollbar-width: thin; scrollbar-color: #538176 transparent; }
+  .game-body .reference-content { scrollbar-width: thin; scrollbar-color: var(--mint) transparent; }
+  .game-body .opponents-area { column-gap: clamp(8px,calc(8vw - 76px),28px); }
+}
+@media(min-width:680px) and (max-width:1120px) {
+  .game-body.inline-table-preview .opponents-area { gap: 10px; }
+  .game-body.inline-table-preview .play-table { padding-inline: 12px; }
+  .game-body.inline-table-preview { --opp-card-w: 43px; --opp-card-h: 59px; }
+}
+@media(min-width:960px) and (max-width:1120px) {
+  .game-body.inline-table-preview .game-layout { grid-template-columns: minmax(0,1fr) 260px; gap: 8px 14px; }
+}
+@media(min-width:680px) and (max-height:820px) {
+  .game-body.inline-table-preview { --own-card-w: clamp(58px,8.9vh,72px); --own-card-h: calc(var(--own-card-w) * 1.35); }
+  .game-body.inline-table-preview .table-center .card { width: 46px; height: 64px; }
+  .game-body.inline-table-preview .play-table { padding-block: 12px; }
+  .game-body .play-table .table-center { padding-block: 5px 9px; }
+}
+@media(max-width:679px) {
+  .game-body .opponent-rail-hint:not([hidden]) { font: 16px/14px var(--display); color: #bcdcd0; }
+  .game-body .opponent-rail-hint.is-paused { font-size: 0; }
+  .game-body .follow-play { font: 16px/1 var(--display); }
+  .game-body .mobile-table-info .room-toolbar .btn { min-height: 44px; }
+  .game-body .play-table .pile-group { gap: 4px; }
+  .game-body .play-table .deck-card { box-shadow: 1px 2px #e1c38a, 2px 4px #172433; }
+  .game-body .game-over-panel .go-player { padding: 10px; }
+  .game-body .go-player .player-name-line, .game-body .go-player .final-score { font-size: 20px; }
+}
+.game-body .game-header .turn-indicator { max-width: 26%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.game-body.inline-table-preview .move-caption { font: 500 14px/17px var(--body); }
+
+@media (max-width:679px) {
+  .game-body .game-header .turn-indicator { max-width: 52%; }
+  .game-body.inline-table-preview .move-caption { font-size: 13px; }
+}
+@media (min-width:680px) and (max-height:540px) {
+  .game-body.inline-table-preview { --own-card-w: 45px; --own-card-h: 60px; --opp-card-w: 32px; --opp-card-h: 43px; --opp-gap: 4px; }
+  .game-body.inline-table-preview .game-container { gap: 5px; padding-block: 4px; }
+  .game-body.inline-table-preview .game-layout { row-gap: 3px; }
+  .game-body.inline-table-preview .play-table {
+    display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto; align-items: center;
+    gap: 3px 16px; padding-block: 9px;
+  }
+  .game-body.inline-table-preview .opponents-area { grid-column: 1/-1; column-gap: 20px; }
+  .game-body.inline-table-preview .player-zone .hand-grid .card { width:var(--own-card-w); height:var(--own-card-h); }
+  .game-body.inline-table-preview .player-wins { display:none; }
+  .game-body.inline-table-preview .player-zone { grid-column: 2; grid-row: 2; gap: 14px; }
+  .game-body.inline-table-preview .table-center { flex-wrap: nowrap; gap: 18px; padding: 0; }
+  .game-body.inline-table-preview .pile-group { flex-direction: column; }
+  .game-body .table-center::before, .game-body .table-center::after { display: none; }
+  .game-body.inline-table-preview .table-center .card { width: 38px; height: 52px; }
+  .game-body.inline-table-preview .move-caption { grid-column: 1/-1; margin: 0; padding-block: 3px; }
+  .game-body.inline-table-preview .move-caption.hidden { height: 0; min-height: 0; padding: 0; }
+  .game-body.inline-table-preview .player-zone .phase-title { font-size: 24px; }
+  .game-body .opponent-name .opp-card-count { display: none; }
+  .game-body .opponent-name .player-name-line { font-size: 18px; }
+  .game-body .play-table .your-label { margin-bottom: 4px; }
+}
+
+/* Status text shares the same contrast and type as the regular game prompts. */
+.game-body .table-chat, .game-body .chat-meta, .game-body .recovery-panel { font-family: var(--body); }
+.game-body .player-zone .prompt-text { text-wrap: pretty; }
+.game-body .recovery-panel h2 { color: var(--amber); font: 26px/1 var(--display); margin: 0; }
+.game-body .recovery-panel :is(p,.recovery-notice) { color: #daebde; font: 500 14px/1.35 var(--body); }
+.game-body .recovery-panel .btn { font-size: 20px; min-height: 44px; }
+.game-body .participant-chip[data-status=reconnecting]::before { background: #ff9f77; }
+.game-body .participant-chip[data-status=covered]::before { background: var(--amber); }
+.game-body .cambio-banner { font: 22px/1.1 var(--display); }

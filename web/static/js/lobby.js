@@ -1,100 +1,271 @@
 const socket = io();
-let room = null;
-const botLabels = {
-    rollout_baseline: 'Belief Rollout',
-    opd_student_v15: 'OPD student'
-};
 const $ = id => document.getElementById(id);
-$('your-name').value = localStorage.getItem('cambio-name') || '';
-function name() { const value = $('your-name').value.trim(); localStorage.setItem('cambio-name', value); return value; }
-function send(event, data={}) { $('error-msg').textContent = ''; socket.emit(event, {room_code:room?.code, ...data}); }
+const body = document.body;
+let room = null;
+let pending = false;
+let resuming = false;
+let lobbyRecoveryRefresh = null;
+let copyTimer = null;
+
+// A name is a convenience. Only the server can say that this browser has a seat.
+try { $('your-name').value = localStorage.getItem('cambio-name') || ''; } catch {}
+if (body.dataset.view === 'invite') $('your-name').select();
+
+function updateControls() {
+    const busy = pending || !socket.connected;
+    const named = !!$('your-name').value.trim();
+    if ($('create-btn')) $('create-btn').disabled = busy || !named || body.dataset.view !== 'create';
+    $('join-btn').disabled = busy || !named || body.dataset.view === 'create' ||
+        (body.dataset.view === 'code' && $('room-code').value.trim().length !== 6);
+    $('open-bot').disabled = $('leave-btn').disabled = $('confirm-end').disabled = busy;
+    $('add-btn').disabled = busy || !$('player-name').value.trim() || room?.players.length >= 6;
+    $('start-btn').disabled = busy || !room?.can_start || room.players.some(p => !p.connected);
+    $('lobby-keep-cards-visible').disabled = busy || !room?.is_host;
+    document.querySelectorAll('.remove-btn, #lobby-recovery button').forEach(btn => btn.disabled = busy);
+}
+
+function send(event, data = {}) {
+    if (!socket.connected || pending) return;
+    $('bot-error').textContent = $('error-msg').textContent = '';
+    pending = true;
+    updateControls();
+    socket.emit(event, {room_code:room?.code, ...data}, () => {
+        pending = false;
+        if (event === 'add_player' && !$('bot-error').textContent) $('bot-dialog').close();
+        updateControls();
+    });
+}
+
+$('entry-panel').oninput = () => {
+    $('error-msg').textContent = '';
+    updateControls();
+};
+function chooseEntry(joining) {
+    body.dataset.view = joining ? 'code' : 'create';
+    $('error-msg').textContent = '';
+    $('entry-panel').hidden = $('exit-invite').hidden = false;
+    $('start-menu').hidden = true;
+    $('create-btn').type = joining ? 'button' : 'submit';
+    $('create-btn').hidden = joining;
+    $('code-field').hidden = $('join-btn').hidden = $('room-code').disabled = !joining;
+    $('room-code').required = joining;
+    $('your-name').enterKeyHint = joining ? 'next' : 'go';
+    updateControls();
+    (joining && $('your-name').value.trim() ? $('room-code') : $('your-name')).focus();
+}
+$('show-create')?.addEventListener('click', () => chooseEntry(false));
+$('use-code')?.addEventListener('click', () => chooseEntry(true));
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.isComposing || document.querySelector('dialog[open]')) return;
+    if (['create','code'].includes(body.dataset.view)) $('exit-invite').click();
+});
+$('entry-panel').onsubmit = event => {
+    event.preventDefault();
+    const name = $('your-name').value.trim();
+    if (!name) return $('your-name').focus();
+    const view = body.dataset.view;
+    if (view === 'create') send('create_room', {name});
+    if (view === 'invite') send('join_room', {room_code:INITIAL_ROOM, name});
+    if (view === 'code') {
+        const code = $('room-code').value.trim().toUpperCase();
+        if (code.length === 6) send('join_room', {room_code:code, name});
+    }
+};
+
 socket.on('connect', () => {
-    $('connection-status').textContent = 'Connected · Your seat stays yours';
-    $('create-btn').disabled = $('join-btn').disabled = false;
-    if (room || (INITIAL_ROOM && name())) send('join_room', {room_code:room?.code || INITIAL_ROOM, name:name()});
+    $('connection-status').textContent = 'Connected';
+    body.classList.add('connected');
+    resuming = !!room || body.dataset.view === 'resume';
+    if (resuming) {
+        // No name on resume. A released seat must not be silently reclaimed.
+        send('join_room', {room_code:room?.code || INITIAL_ROOM});
+    }
+    updateControls();
 });
-socket.on('disconnect', () => {
-    $('connection-status').textContent = 'Connection lost · Reconnecting…';
-    document.querySelectorAll('button').forEach(b => {b.disabled = true;});
-    $('lobby-keep-cards-visible').disabled = true;
+function disconnected(message) {
+    body.classList.remove('connected');
+    $('connection-status').textContent = message;
+    pending = false;
+    clearTimeout(lobbyRecoveryRefresh);
+    document.querySelectorAll('dialog[open]').forEach(d => d.close());
+    updateControls();
+}
+socket.on('disconnect', () => disconnected('Reconnecting…'));
+socket.on('connect_error', () => disconnected('Offline · Retrying…'));
+socket.on('error', data => {
+    if (resuming) {
+        location.reload();
+        return;
+    }
+    if ($('end-dialog').open) $('end-dialog').close();
+    $($('bot-dialog').open ? 'bot-error' : 'error-msg').textContent = data.message;
+    $('lobby-keep-cards-visible').checked = room?.next_keep_cards_visible === true;
+    updateControls();
 });
-socket.on('connect_error', () => {$('connection-status').textContent = 'Unable to connect. Reload this page to try again.';});
-socket.on('error', data => {$('error-msg').textContent = data.message; $('lobby-keep-cards-visible').checked = room?.next_keep_cards_visible === true; $('lobby-keep-cards-visible').disabled = !room?.is_host || !socket.connected;});
 socket.on('room_joined', data => {
+    resuming = false;
     room = data;
     history.replaceState({}, '', data.url);
-    if (data.active) location.replace(data.url);
+    if (data.active) return location.replace(data.url);
+    const player = data.players.find(p => p.id === data.your_seat);
+    try { localStorage.setItem('cambio-name', player.name); } catch {}
 });
+socket.on('game_started', data => location.replace(data.url));
+socket.on('seat_left', () => location.replace('/'));
+
+// Keep portraits and positions stable through presence and settings updates.
+const places = Array.from($('player-list').children);
+const projectors = places.map(place => new SeatProjector(place.querySelector('.projector')));
+const botStyles = Object.fromEntries([...$('player-type').options].map(option => [option.value, option.label]));
+
+function seatPlayer(place, player, data) {
+    const isSelf = player.id === data.your_seat;
+    const bot = player.type !== 'human';
+    const removable = data.is_host && (bot || !player.connected);
+    const status = [isSelf && 'You', player.host && 'Host', bot && 'Bot',
+        !player.connected && 'Reconnecting'].filter(Boolean);
+    const key = JSON.stringify([player.id, player.name, player.type, player.wins, status, removable]);
+    if (place.dataset.key === key) return;
+    place.dataset.key = key;
+    place.classList.toggle('self', isSelf);
+    place.classList.toggle('away', !player.connected);
+    const name = document.createElement('bdi');
+    name.className = 'player-name';
+    name.textContent = name.title = player.name;
+    const details = document.createElement('span');
+    details.className = 'player-info';
+    details.textContent = status.join(' · ');
+    if (bot) {
+        const style = document.createElement('span');
+        style.className = 'bot-style';
+        style.textContent = ' · ' + botStyles[player.type].split(' · ')[0].replace(/^Base \((.+)\)$/, '$1');
+        details.append(style);
+    }
+    if (player.wins) details.append((status.length ? ' · ' : '') + CambioPlayers.wins(player.wins));
+    details.title = details.textContent;
+    const label = place.querySelector('.seat-label');
+    label.replaceChildren(name, details);
+    if (removable) {
+        const remove = document.createElement('button');
+        remove.className = 'remove-btn';
+        remove.setAttribute('aria-label', 'Remove ' + player.name);
+        remove.innerHTML = '<svg aria-hidden="true" class="icon"><use href="#close-icon"/></svg>';
+        remove.onclick = () => send('remove_player', {player_id:player.id});
+        label.append(remove);
+    }
+}
+
 socket.on('lobby_state', data => {
+    if (data.active) return;
+    const arriving = body.dataset.view !== 'seated';
+    const full = data.players.length === places.length;
     room = data;
-    document.body.classList.add('seated-lobby');
-    document.getElementById('lobby-title').textContent = 'Your table';
-    document.querySelector('.lobby-heading p').textContent = 'Invite friends or add a bot, then deal.';
-    $('lobby-visibility-control').hidden = !data.is_host;
-    $('lobby-keep-cards-visible').checked = data.next_keep_cards_visible === true;
-    $('lobby-keep-cards-visible').disabled = !data.is_host || !socket.connected;
-    $('entry-panel').classList.add('hidden'); $('room-panel').classList.remove('hidden');
+    body.dataset.view = 'seated';
+    $('entry-panel').hidden = $('exit-invite').hidden = true;
+    if (arriving) $('room-panel').append($('error-msg'));
+    $('share').hidden = $('room-panel').hidden = $('leave-btn').hidden = $('link-details').hidden = false;
     $('invite-code').textContent = data.code;
     $('invite-link').value = location.origin + data.url;
-    $('copy-link').disabled = false; $('leave-btn').disabled = false;
-    $('seat-count').textContent = `${data.players.length} / 6 seats`;
-    $('player-list').replaceChildren();
-    data.players.forEach((p, index) => {
-        const row = document.createElement('div'); row.className = 'player-item';
-        const avatar = document.createElement('span'); avatar.className = 'seat-avatar'; avatar.textContent = index + 1;
-        const details = document.createElement('div'); details.className = 'seat-details';
-        const label = document.createElement('span'); label.className = 'player-name'; label.append(CambioPlayers.label(p.name, p.wins));
-        const type = document.createElement('span'); type.className = 'player-type'; type.textContent = p.type === 'human' ? `${p.id === data.your_seat ? 'You · ' : ''}${p.host ? 'Host · ' : ''}${p.connected ? '● Connected' : '○ Reconnecting · Seat reserved'}` : `Bot · ${botLabels[p.type] || p.type}`;
-        details.append(label, type); row.append(avatar, details);
-        if (data.is_host && (p.type !== 'human' || !p.connected)) {
-            const remove = document.createElement('button'); remove.className = 'remove-btn'; remove.textContent = '×'; remove.setAttribute('aria-label', `Remove ${p.name}`); remove.onclick = () => send('remove_player', {player_id:p.id}); row.append(remove);
+    document.title = 'Table ' + data.code + ' · Cambio';
+    $('seat-count').textContent = data.players.length + ' of 6 seats filled';
+    $('player-list').removeAttribute('aria-hidden');
+    // The viewer always sits at the near edge. These positions are visual only.
+    const seats = [];
+    for (const player of data.players) seats[player.portrait] = player;
+    const self = seats.findIndex(p => p?.id === data.your_seat);
+    [seats[0], seats[self]] = [seats[self], seats[0]];
+    places.forEach((place, i) => {
+        const p = seats[i];
+        projectors[i].set(p, i === 0);
+        if (p) {
+            place.removeAttribute('aria-hidden');
+            seatPlayer(place, p, data);
+        } else {
+            place.setAttribute('aria-hidden', 'true');
+            if (place.dataset.key) {
+                delete place.dataset.key;
+                place.className = 'place';
+                place.querySelector('.seat-label').replaceChildren();
+            }
         }
-        $('player-list').append(row);
     });
-    $('bot-form').classList.toggle('hidden', !data.is_host);
-    $('add-btn').disabled = data.players.length >= 6;
-    $('start-btn').hidden = !data.is_host;
-    $('start-btn').disabled = !data.can_start || data.players.some(p => !p.connected);
-    $('lobby-msg').textContent = !data.is_host ? 'The host will deal when everyone is ready.' : data.players.length < 2 ? 'Invite a friend or add a bot to start.' : data.players.some(p => !p.connected) ? 'Waiting for your friends to reconnect.' : `${data.players.length} players ready. Let’s play.`;
+    // The help view gives narrow screens access to unabridged names and bot ratings.
+    $('seat-details').replaceChildren(...data.players.map(p => {
+        const row = document.createElement('li');
+        const role = p.type === 'human' ? (p.host ? 'Host' : 'Player') : botStyles[p.type];
+        row.append(CambioPlayers.label(p.name, p.wins), document.createElement('br'), role);
+        return row;
+    }));
+    $('host-actions').hidden = $('lobby-visibility-control').hidden = !data.is_host;
+    $('lobby-keep-cards-visible').checked = data.next_keep_cards_visible === true;
+    $('open-bot').hidden = full;
+    if (!data.is_host || full) $('bot-dialog').close();
+    if (!data.is_host) $('end-dialog').close();
+    const host = data.players.find(p => p.host);
+    $('lobby-msg').textContent = !data.is_host ? 'Waiting for ' + host.name + ' to deal…'
+        : data.players.length < 2 ? 'Invite a friend or add a bot to start.'
+        : data.players.some(p => !p.connected) ? 'Waiting for friends to reconnect.' : '';
+    updateControls();
+    if (arriving) $('table-title').focus({preventScroll:true});
 });
-socket.on('game_started', data => {location.href = data.url;});
-$('create-btn').onclick = () => send('create_room', {name:name()});
-$('join-form').onsubmit = event => {event.preventDefault(); send('join_room', {room_code:$('room-code').value.trim().toUpperCase(), name:name()});};
-$('bot-form').onsubmit = event => {event.preventDefault(); send('add_player', {name:$('player-name').value.trim(), type:$('player-type').value});};
+
+$('open-bot').onclick = () => {
+    const taken = room.players.map(p => p.name.toLowerCase());
+    $('player-name').value = ['Robin', 'Pip', 'Clover', 'Sunny', 'Ash', 'Maple'].find(n => !taken.includes(n.toLowerCase()));
+    $('bot-error').textContent = '';
+    updateControls();
+    $('bot-dialog').showModal();
+    $('player-name').select();
+};
+$('player-name').oninput = updateControls;
+$('bot-form').onsubmit = event => {
+    event.preventDefault();
+    const name = $('player-name').value.trim();
+    if (!name) return;
+    send('add_player', {name, type:$('player-type').value});
+};
 $('start-btn').onclick = () => send('start_game');
+$('leave-btn').onclick = () => room.is_host ? $('end-dialog').showModal() : send('leave_table');
+$('confirm-end').onclick = () => send('leave_table');
+$('help-btn').onclick = () => $('help-dialog').showModal();
+document.querySelectorAll('.close').forEach(b => b.onclick = () => b.closest('dialog').close());
 $('copy-link').onclick = async () => {
-    try { await navigator.clipboard.writeText($('invite-link').value); $('copy-link').textContent = 'Copied!'; }
-    catch { $('invite-link').select(); $('copy-link').textContent = 'Select & copy'; }
-    setTimeout(() => {$('copy-link').textContent = 'Copy link';}, 2500);
+    try {
+        await navigator.clipboard.writeText($('invite-link').value);
+        const label = $('copy-link').querySelector('span');
+        label.textContent = 'Link copied!';
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => label.textContent = 'Copy invite link', 2200);
+    } catch {
+        $('link-details').open = true;
+        $('help-dialog').showModal();
+        $('invite-link').focus();
+        $('invite-link').select();
+    }
+};
+$('lobby-keep-cards-visible').onchange = event => {
+    send('set_card_visibility', {keep_cards_visible:event.target.checked});
 };
 
-socket.on('seat_left', () => {location.href = '/';});
-$('leave-btn').onclick = () => send('leave_table');
-
-let lobbyRecoveryRefresh = null;
 socket.on('recovery_state', data => {
     clearTimeout(lobbyRecoveryRefresh);
     const box = $('lobby-recovery');
-    if (!box) return;
     box.replaceChildren();
     if (!room || room.is_host || data.active) return;
     const away = data.disconnected.find(p => p.id === data.host_seat);
     if (!away) return;
+    $('lobby-msg').textContent = '';
     if (away.seconds_remaining > 0) {
-        box.textContent = `Host disconnected. Hosting recovery unlocks in ${away.seconds_remaining}s.`;
+        box.textContent = 'Host disconnected. You can take over in ' + away.seconds_remaining + 's.';
         lobbyRecoveryRefresh = setTimeout(() => {
-            if (socket.connected) send('get_recovery_state');
+            if (socket.connected) socket.emit('get_recovery_state', {room_code:room.code});
         }, away.seconds_remaining * 1000 + 150);
     } else {
-        box.textContent = 'The host is still disconnected. You may choose to host this table.';
+        box.textContent = 'Host disconnected. ';
         const button = document.createElement('button');
-        button.className = 'btn btn-secondary'; button.textContent = 'Take over hosting';
+        button.className = 'btn btn-secondary';
+        button.textContent = 'Take over hosting';
         button.onclick = () => send('claim_host', {round_id:data.round_id});
         box.append(button);
     }
-});
-
-$('lobby-keep-cards-visible').addEventListener('change', () => {
-    $('lobby-keep-cards-visible').disabled = true;
-    send('set_card_visibility', {keep_cards_visible:$('lobby-keep-cards-visible').checked});
 });

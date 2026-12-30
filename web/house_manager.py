@@ -77,7 +77,10 @@ class HouseManager:
         if ptype == 'distilled_student': raise ValueError('The legacy v1.3 student is retired. Select OPD student for the current rules.')
         if ptype not in ('human',)+BOT_TYPES: raise ValueError('Unknown player type')
         if any(info['name']==name for info in self.lobby_players.values()): raise ValueError('Use a different player name')
-        self.lobby_players[player_id]={'id':player_id,'name':name,'type':ptype,'wins':0}
+        # Keep the same lobby portrait when a neighbor leaves or the starter rotates.
+        occupied = {p['portrait'] for p in self.lobby_players.values()}
+        portrait = next(i for i in range(len(occupied) + 1) if i not in occupied)
+        self.lobby_players[player_id]={'id':player_id,'name':name,'type':ptype,'wins':0,'portrait':portrait}
 
     def remove_lobby_player(self,player_id):
         self.lobby_players.pop(player_id,None)

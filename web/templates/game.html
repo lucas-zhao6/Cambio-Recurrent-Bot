@@ -10,24 +10,67 @@
     <link rel="stylesheet" href="/static/css/house.css">
     {% if mobile_preview %}<link rel="stylesheet" href="/static/css/table-preview.css">{% endif %}
     <link rel="stylesheet" href="/static/css/arcade.css"><link rel="stylesheet" href="/static/css/arcade-table.css">
+    <link rel="stylesheet" href="/static/css/arcade-shell.css">
+    <link rel="stylesheet" href="/static/css/play-room.css">
     <script src="/static/arcade/deck.js"></script>
 </head>
 <body class="game-body">
+    {% include 'arcade-icons.html' %}
+    {% macro icon(name) -%}
+    <svg class="icon" aria-hidden="true"><use href="#{{ name }}-icon"/></svg>
+    {%- endmacro %}
     <div class="game-container">
         <div class="game-header">
             <div class="game-title"><span class="brand-mark" aria-hidden="true"></span><span class="brand-copy">Cambio</span></div>
             <div id="turn-indicator" class="turn-indicator waiting">Connecting...</div>
         </div>
 
-        <div class="room-toolbar"><a href="/room/{{ room_code }}">Table {{ room_code }}</a><span id="connection-status" role="status">Connecting…</span><button id="invite-button" class="btn btn-secondary">Copy invite</button><button type="button" class="btn btn-end-table" data-end-table hidden>End table</button></div>
+        <div class="room-toolbar">
+            <a href="/room/{{ room_code }}">Table {{ room_code }}</a>
+            <span id="connection-status" role="status">Connecting…</span>
+            <button id="invite-button" class="btn btn-secondary">{{ icon('copy') }} <span aria-live="polite">Copy invite</span></button>
+            <button type="button" class="btn btn-end-table" data-end-table hidden>End table</button>
+        </div>
         <div id="presence" class="presence" role="status"></div>
         <div id="table-error" role="alert"></div>
-        <details class="recovery-policy"><summary>Connection &amp; recovery policy</summary><p>Disconnected seats wait 30 seconds. The host may then choose a temporary bot; the returning player automatically reclaims their seat. Completed moves stay in play. If the host is offline for 30 seconds, another player may choose to take over hosting. Nothing changes automatically.</p></details>
+        <details class="recovery-policy">
+            <summary>{{ icon('signal') }} <span>Players &amp; connection</span></summary>
+            <div class="reference-content" tabindex="0">
+                <h3>Lost connection?</h3>
+                <p>Reopen the invite in the same browser to reclaim your seat. Completed moves stay in play.</p>
+                <p>After 30 seconds offline, the host can assign a temporary bot to your seat. You take over automatically when you return.</p>
+                <p>If the host is offline for 30 seconds, another player can take over hosting. The table waits for someone to choose.</p>
+            </div>
+        </details>
         <section id="recovery-panel" class="recovery-panel hidden" aria-label="Table recovery" aria-live="polite"></section>
         <div id="cambio-banner" class="cambio-banner hidden"></div>
 
-        <details class="rules-summary"><summary>Rules for this table</summary><p>The discard pile starts empty. Draw from the deck only. Only discarding the drawn card offers a power; you may use it or skip it. 7/8: peek own; 9/10: peek opponent; J/Q: swap any two; black K: select your card and an opponent’s, peek at both, then optionally swap. Red K: −1, Joker: 0, A: 1, J/Q/black K: 10. Snap known matching ranks after turns, then choose whether to call Cambio. Each opponent gets one final turn. Lowest hand wins; ties draw. No caller bonus.</p></details>
-        <label id="card-visibility-control" class="card-visibility-control" hidden><input id="keep-cards-visible" type="checkbox" role="switch" disabled><span>Keep cards visible</span></label>
+        <details class="rules-summary">
+            <summary>{{ icon('book') }} Rules</summary>
+            <div class="reference-content" tabindex="0">
+                <h3>Lowest total wins</h3>
+                <dl class="score-key">
+                    <dt>Red K</dt><dd>−1</dd><dt>Joker</dt><dd>0</dd><dt>Ace</dt><dd>1</dd>
+                    <dt>2 – 10</dt><dd>Face value</dd><dt>J, Q, black K</dt><dd>10</dd>
+                </dl>
+                <ol>
+                    <li><strong>Remember your bottom two cards.</strong> You start with four cards and an empty discard pile.</li>
+                    <li><strong>Draw from the deck.</strong> Replace one of your cards or discard the draw. You can’t take from the discard pile.</li>
+                    <li><strong>Use a power or skip it.</strong> Only discarding the card you just drew offers a power.
+                        <dl class="rules-powers">
+                            <dt>7 / 8</dt><dd>Peek at one of your cards.</dd>
+                            <dt>9 / 10</dt><dd>Peek at an opponent’s card.</dd>
+                            <dt>J / Q</dt><dd>Swap any two cards without peeking.</dd>
+                            <dt>Black K</dt><dd>Peek at one of yours and one of theirs, then decide whether to swap.</dd>
+                        </dl>
+                    </li>
+                    <li><strong>Snap matching ranks.</strong> After any discard, you can shed cards of the same rank. Each miss reveals your card, returns it to your hand and adds one unseen penalty card. Snapping never activates powers.</li>
+                    <li><strong>Call Cambio</strong> at the end of your turn. Each opponent gets one final turn. An empty hand automatically calls Cambio when your next turn starts. Ties are draws. Calling adds no bonus or penalty.</li>
+                </ol>
+                <p class="rules-note">Positions 2 and 3 sit above 0 and 1. Snaps leave empty spots. Penalties fill the lowest empty spot first.</p>
+            </div>
+        </details>
+        <label id="card-visibility-control" class="card-visibility-control" hidden><input id="keep-cards-visible" type="checkbox" role="switch" disabled><span>Keep cards visible <small>next round</small></span></label>
         <!-- Opponents -->
         <div id="opponents-area" class="opponents-area"></div>
 
@@ -61,15 +104,15 @@
 
         <!-- Game log -->
         <div class="log-section">
-            <div class="log-title">Game Log</div>
+            <div class="log-title">{{ icon('activity') }} Table activity</div>
             <p class="log-help">Swaps identify both spots; hidden cards stay private. Snaps leave empty spots; penalties fill empty spots first.</p>
             <div id="game-log" class="game-log"></div>
         </div>
 
         <!-- Game over overlay -->
         <div id="game-over" class="game-over-overlay hidden">
-            <div class="game-over-panel">
-                <h2 class="go-title">Round results</h2>
+            <div class="game-over-panel" role="dialog" aria-modal="true" aria-labelledby="results-heading" tabindex="-1">
+                <h2 class="go-title" id="results-heading">{{ icon('shine') }} Round results {{ icon('shine') }}</h2>
                 <div id="game-over-results"></div>
                 <p id="host-result-note" hidden>The host will start the next round or return everyone to the lobby.</p>
                 <div class="go-buttons">
@@ -81,10 +124,28 @@
         </div>
     </div>
 
+    <dialog id="share-game" aria-labelledby="share-heading">
+        <form method="dialog">
+            <h2 id="share-heading">Table {{ room_code }}</h2>
+            <label for="invite-link">Copy this link to share your table.</label>
+            <input id="invite-link" type="text" readonly autofocus>
+            <button class="btn btn-secondary">Done</button>
+        </form>
+    </dialog>
+    <dialog id="end-game" aria-labelledby="end-heading">
+        <form method="dialog">
+            <h2 id="end-heading">End this table?</h2>
+            <p>Everyone will leave the table and this invite will stop working.</p>
+            <div>
+                <button class="btn btn-secondary" value="cancel" autofocus>Cancel</button>
+                <button class="btn btn-cambio" value="end">End table</button>
+            </div>
+        </form>
+    </dialog>
     <aside id="table-chat" class="table-chat" aria-label="Human table chat">
         <button id="chat-toggle" class="chat-toggle" aria-expanded="false" aria-controls="chat-panel">Table chat <span id="chat-unread" class="chat-unread" hidden aria-live="polite"></span></button>
         <section id="chat-panel" class="chat-panel" hidden>
-            <div class="chat-heading"><strong>Say it at the table</strong><span>Human players only · Bots don’t read chat</span></div>
+            <div class="chat-heading"><strong>{{ icon('chat') }} Table chat</strong><span>Players only</span></div>
             <p class="chat-retention">Visible to seated players. The latest 100 messages stay with this room until it expires or the server restarts.</p>
             <div id="chat-messages" class="chat-messages" role="log" aria-label="Chat messages" aria-live="off" aria-relevant="additions text"><p class="chat-empty">No messages yet. Say hello.</p></div>
             <form id="chat-form" class="chat-form">

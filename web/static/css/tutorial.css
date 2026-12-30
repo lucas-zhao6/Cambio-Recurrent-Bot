@@ -1,0 +1,180 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: radial-gradient(ellipse, #08292a50, #061d22c9 80%), url('/static/arcade/marble.webp') center / cover fixed;
+}
+#widget {
+  max-width: 1500px;
+  min-height: 100svh;
+  margin: auto;
+  padding: 0 4vw max(3vh, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+header, header a, .progress, nav, #actions, .piles { display: flex; align-items: center; }
+header, .progress { justify-content: space-between; }
+header { height: clamp(56px, 9vh, 88px); }
+header a { text-decoration: none; color: var(--cream); gap: 9px; font: 22px var(--display); }
+.exit:hover { color: var(--amber); }
+main { flex: 1; display: grid; grid-template-columns: 1fr clamp(340px, 33vw, 465px); gap: clamp(24px, 4vw, 68px); }
+.felt {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 14px;
+  padding: 16px;
+  text-align: center;
+  font: 21px/1 var(--display);
+  color: #faedce;
+  background: radial-gradient(ellipse at 50% 40%, #207360e0, #0c453ff5 72%, #062729), url('/static/arcade/marble.webp') center / cover;
+  border: 2px solid #daae67;
+  box-shadow: 0 0 0 4px #0b2129, 0 7px 0 2px #020f13;
+  border-radius: 28px;
+  --size: clamp(55px, min(9.7vh, 9vw), 118px);
+}
+.felt::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px solid #f7c46c80;
+  border-radius: 21px;
+  pointer-events: none;
+}
+.station { display: grid; justify-items: center; gap: 8px; }
+#opponent { --size: clamp(37px, min(6.9vh, 6vw), 84px); }
+.cards { display: grid; grid-template-columns: repeat(2, var(--size)); gap: 6px; }
+[data-position="0"], [data-position="1"] { grid-row: 2; }
+[data-position="1"], [data-position="3"] { grid-column: 2; }
+.piles { justify-content: center; gap: clamp(22px, 3vw, 45px); padding-block: 3px; }
+#held-wrap { color: var(--amber); }
+.card {
+  padding: 0;
+  display: block;
+  width: var(--size);
+  aspect-ratio: .72;
+  border-radius: 6%;
+  border: 0;
+  background: none;
+  box-shadow: 0 3px 0 #071e24;
+  image-rendering: pixelated;
+}
+.card img { display: block; width: 100%; border-radius: inherit; }
+.card-back { background: url('/static/arcade/deck/back.webp') center / 100% 100%; }
+.card.empty { border: 2px dashed #c7ebd071; color: #c2dfcd; font: 16px var(--display); box-shadow: none; }
+#deck .card { box-shadow: 0 2px #d4af76, 0 4px #152f39, 0 6px #d4af76, 0 8px #09232b; }
+#deck-label { transform: translateY(4px); }
+#held .card { animation: reveal 230ms ease-out; }
+body .playable, body .card.playable:focus-visible {
+  cursor: pointer;
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+  filter: drop-shadow(0 0 9px #ffcf73);
+  transition: transform 150ms ease-out;
+}
+body .card.playable:focus-visible { outline-style: double; outline-width: 5px; }
+.playable:is(:hover,:active), .selected { transform: translateY(-5px); }
+@keyframes reveal { from { transform: perspective(480px) rotateY(86deg); } }
+.lesson { align-self: center; padding: 15px 0; font-size: clamp(17px, 1.4vw, 21px); line-height: 1.4; }
+.progress { font: 23px/1 var(--display); color: var(--amber); margin-bottom: 1.2em; }
+.progress div { display: flex; gap: 9px; }
+.progress i { width: 10px; height: 10px; border: 2px solid #92aa99; transform: rotate(45deg); }
+.progress i.lit { border-color: var(--amber); background-color: var(--amber); }
+h1 { font: 400 clamp(43px, 4vw, 66px)/.94 var(--display); margin: 0 0 .35em; }
+p { margin: 0 0 1.1em; }
+#guide-extra { color: #c3dfd0; font-size: .88em; }
+dl { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: .36em 1.4em; padding: 1em 0; border-block: 1px solid #99cabe4a; }
+dt { color: var(--amber); font: 1.45em/1 var(--display); }
+dd { margin: 0; color: var(--cream); }
+nav, #actions { gap: 14px; }
+nav { margin-top: 1.5em; }
+#actions { display: contents; }
+nav .btn { padding: 10px 15px; min-height: 48px; }
+.btn-primary { order: 1; flex: 1; }
+#error-msg { color: #ffaf93; margin-top: .75em; }
+@media (max-width: 760px) and (orientation: portrait), (max-width: 580px) {
+  #widget { padding-inline: 16px; }
+  header { height: 50px; }
+  body header .game-title { font-size: 31px; }
+  header .brand-mark { width: 18px; height: 25px; }
+  main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; gap: 18px; }
+  .felt { --size: clamp(41px, min(6.7svh, 13.5vw), 82px); gap: 6px; padding: 12px; font-size: 17px; border-radius: 18px; }
+  .felt::before { inset: 4px; border-radius: 14px; }
+  .cards { gap: 4px; }
+  .station { gap: 5px; }
+  #opponent { --size: clamp(28px, min(4svh, 9vw), 54px); grid-template-columns: repeat(4, var(--size)); }
+  #opponent .card { grid-area: auto; }
+  .lesson { padding: 0; font-size: 16px; line-height: 1.25; }
+  .progress { font-size: 19px; margin-bottom: 7px; }
+  h1 { font-size: 35px; margin-bottom: 5px; }
+  p, dl { margin: 0 0 9px; }
+  dl { padding: 7px 0; gap: 3px 15px; }
+  dt { font-size: 18px; }
+  nav { margin-top: 12px; }
+  nav .btn { min-height: 44px; padding: 7px 12px; }
+  #error-msg:empty { display: none; }
+}
+@media (max-height: 700px) and (max-width: 580px), (max-height: 510px) {
+  .felt { --size: 42px; gap: 6px; }
+  #opponent { --size: 26px; }
+  .lesson { font-size: 15px; }
+  .progress { margin-bottom: 6px; }
+  h1 { font-size: 32px; }
+  #opponent-label { display:none; }
+  #guide-extra p { margin: .6em 0; }
+}
+@media (orientation: landscape) and (min-width: 581px) and (max-height: 540px) {
+  main { grid-template-columns: 1fr 52%; }
+  .lesson, .felt { padding-block: 10px; }
+  header { height: 48px; }
+  .lesson { font-size: 15px; }
+  nav, dl, p { margin: 5px 0; padding: 0; }
+  .station { gap: 5px; }
+  #opponent { grid-template-columns: repeat(4, var(--size)); }
+  #opponent .card { grid-area: auto; }
+}
+
+html { background-color: #082226; }
+#held-label { white-space: nowrap; }
+@media (max-width:760px) and (orientation:portrait) {
+  #widget { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .values { grid-template-columns: repeat(5,auto); gap: 4px; text-align: center; }
+  .values dd { grid-row: 2; }
+}
+@media (max-width:580px) and (max-height:740px) {
+  main { gap: 14px; }
+  .felt { display: grid; grid-template-columns: 1fr auto; align-content: center; gap: 16px 8px; --size: clamp(40px, 7.4svh, 51px); }
+  .felt > .station:last-child { grid-area: 1 / 2 / 3; align-self: center; }
+  #opponent-label { display: block; }
+  #opponent { --size: 23px; }
+  .piles { --size: clamp(33px, 10.6vw, 45px); gap: 8px; font-size: 14px; }
+  .piles .empty { font-size: 13px; }
+  #held-label { white-space: normal; }
+  .piles .station { align-self: start; gap: 6px; }
+  .lesson { line-height: 1.2; }
+  #guide-extra { font-size: 14px; }
+  .values dt { font-size: 16px; }
+  #guide-extra p { margin: 7px 0 0; }
+}
+@media (max-width:359px) and (max-height:640px) {
+  #widget { padding-inline: 12px; }
+  main { gap: 11px; }
+  .felt { padding: 9px; gap: 9px 7px; }
+  .piles .station { max-width: 45px; }
+  .piles { gap: 6px; }
+  .progress { margin-bottom: 3px; }
+  dl { gap: 2px 9px; padding-block: 5px; }
+  .values { gap: 3px; }
+  h1 { font-size: 29px; }
+  nav { margin-top: 8px; }
+}
+@media (min-width:581px) and (max-height:510px) {
+  .felt { --size: 39px; gap: 2px; }
+  #opponent { --size: 25px; }
+  .lesson { line-height: 1.2; padding: 2px 0; }
+  .values { grid-template-columns: repeat(5,auto); gap: 4px; text-align: center; padding: 8px 0; }
+  .values dd { grid-row: 2; }
+  #guide-extra p { margin: 6px 0; }
+  nav .btn { min-height: 44px; padding: 6px 12px; }
+  nav { margin-top: 8px; }
+}

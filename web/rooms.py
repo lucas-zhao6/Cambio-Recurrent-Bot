@@ -72,6 +72,14 @@ class Room:
     def lock(self):
         return self.manager._lock
 
+    def join_issue(self):
+        """Admission for a new player. Returning seat owners bypass this check."""
+        if self.manager.game_active:
+            return 'This round has already started. Join after the host returns to the lobby.'
+        if len(self.manager.lobby_players) >= 6:
+            return 'This table is full (6 seats).'
+        return None
+
     def public(self, identity):
         m = self.manager
         online = set(self.connections.values())
@@ -185,8 +193,8 @@ class RoomRegistry:
         with self.lock, room.lock:
             if self.get(room.code) is not room: raise ValueError('This table has closed.')
             if identity in room.owners: return room.owners[identity]
-            if room.manager.game_active: raise ValueError('This round has already started. Join after the host returns to the lobby.')
-            if len(room.manager.lobby_players) >= 6: raise ValueError('This table is full (6 seats).')
+            issue = room.join_issue()
+            if issue: raise ValueError(issue)
             if not isinstance(name, str) or not name.strip() or len(name.strip()) > 20:
                 raise ValueError('Use a name between 1 and 20 characters.')
             seat = secrets.token_hex(12)

@@ -51,14 +51,24 @@ def lobby():
     return render_template('lobby.html', room_code=None)
 
 
+@app.get('/tutorial')
+def tutorial():
+    return render_template('tutorial.html')
+
+
 @app.get('/room/<code>')
 def room_page(code):
     try: room = registry.get(code)
-    except ValueError: return render_template('lobby.html', room_code=code.upper()), 404
-    seat = room.owners.get(session['identity'])
-    if seat and room.manager.game_active:
+    except ValueError:
+        return render_template('lobby.html', room_code=code.upper(), expired=True), 404
+    with room.lock:
+        seat = room.owners.get(session['identity'])
+        playing = seat and room.manager.game_active
+        issue = None if seat else room.join_issue()
+    if playing:
         return render_template('game.html', player_id=seat, room_code=room.code)
-    return render_template('lobby.html', room_code=room.code)
+    # A saved display name alone must never claim a new seat on an invite.
+    return render_template('lobby.html', room_code=room.code, resume=bool(seat), join_issue=issue)
 
 
 @app.get('/game/<player_id>')

@@ -88,9 +88,22 @@ function startRoomTable() {
         connectedPlayers = data.players;
         renderPresence();
     });
-    document.getElementById('invite-button').onclick = async () => {
-        try {await navigator.clipboard.writeText(location.origin + '/room/' + ROOM_CODE); document.getElementById('connection-status').textContent = 'Invite link copied';}
-        catch {document.getElementById('table-error').textContent = 'Invite friends with room code ' + ROOM_CODE;}
+    const inviteButton = document.getElementById('invite-button');
+    let copyTimer;
+    inviteButton.onclick = async () => {
+        const label = inviteButton.querySelector('span');
+        const link = location.origin + '/room/' + ROOM_CODE;
+        try {
+            await navigator.clipboard.writeText(link);
+            label.textContent = 'Copied!';
+        } catch {
+            const field = document.getElementById('invite-link');
+            field.value = link;
+            document.getElementById('share-game').showModal();
+            field.select();
+        }
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => { label.textContent = 'Copy invite'; }, 2400);
     };
     socket.on('house_state', state => {
         // Covers the fallback renderer too, and existing in-memory server logs.
@@ -196,14 +209,10 @@ function mountTableLayout() {
     const table = document.createElement('section');
     table.className = 'play-table';
     table.setAttribute('aria-label', 'Card table');
-    table.innerHTML = '<div class="table-heading"><span>House rules</span><span>Lowest hand wins</span></div>';
+    table.innerHTML = '<div class="inlay" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
     for (const selector of ['#opponents-area', '.table-center', '.your-section']) {
         table.appendChild(document.querySelector(selector));
     }
-    const footnote = document.createElement('p');
-    footnote.className = 'table-footnote';
-    footnote.textContent = 'Positions stay numbered · Gold outlines mark available moves';
-    table.appendChild(footnote);
     const caption = document.createElement('div');
     caption.id = 'move-caption';
     caption.className = 'move-caption hidden';
@@ -215,26 +224,8 @@ function mountTableLayout() {
     const prompt = document.getElementById('prompt-area');
     prompt.insertAdjacentHTML('afterbegin', '<h1 id="phase-title" class="phase-title">Your move</h1>');
     document.getElementById('prompt-text').setAttribute('aria-live', 'polite');
-    document.querySelector('.log-title').textContent = 'Table activity';
     document.querySelector('.log-help').textContent = 'Latest first';
     const rules = document.querySelector('.rules-summary');
-    rules.innerHTML = `<summary>Rules for this table</summary>
-        <ol>
-            <li><strong>Start with four cards.</strong> You know your bottom two. The discard pile starts empty.</li>
-            <li><strong>Draw from the deck.</strong> Replace one of your cards or discard the draw. You cannot take from the discard pile.</li>
-            <li><strong>Use a power—or skip it.</strong> Only discarding the card you just drew offers a power. Discarding a replaced card does not.
-                <dl class="rules-powers">
-                    <dt>7 / 8</dt><dd>Peek at one of your cards.</dd>
-                    <dt>9 / 10</dt><dd>Peek at an opponent’s card.</dd>
-                    <dt>J / Q</dt><dd>Swap any two cards without peeking.</dd>
-                    <dt>Black K</dt><dd>Select your card and an opponent’s, peek at both, then decide whether to swap.</dd>
-                </dl>
-            </li>
-            <li><strong>Snap matching ranks.</strong> Select any of your cards after a discard. Matches leave your hand; each miss is revealed to everyone, returns to your hand, and adds one unseen penalty card. Rank must match, not point value. Snapping is optional and never activates powers.</li>
-            <li><strong>Call Cambio at the end of your turn.</strong> Each opponent gets one final turn. An empty hand automatically calls Cambio when your next turn starts.</li>
-            <li><strong>Lowest total wins.</strong> A = 1; 2–10 = face value; J, Q and black K = 10; red K = −1; Joker = 0. Tied lowest totals draw. No calling bonus or penalty.</li>
-        </ol>
-        <p class="rules-note">Positions: 2 · 3 above, 0 · 1 below. Snaps leave empty spots. Penalties fill the lowest empty spot first.</p>`;
     for (const element of [prompt, document.querySelector('.log-section')]) sidebar.appendChild(element);
     const tableColumn = document.createElement('div');
     tableColumn.className = 'table-column';
@@ -446,7 +437,8 @@ function renderResults(state) {
         const label = document.createElement('div');
         label.append(CambioPlayers.label(player.name === 'You' ? tableText('You','你') : player.name, player.wins));
         const score = document.createElement('span');
-        score.textContent = tableText(` · ${player.score} points`, ` · ${player.score} 分`);
+        if (!embeddedTable) score.className = 'final-score';
+        score.textContent = embeddedTable ? tableText(` · ${player.score} points`, ` · ${player.score} 分`) : `${player.score} ${player.score === 1 ? 'point' : 'points'}`;
         label.append(score);
         row.appendChild(label);
         const cards = document.createElement('div');
@@ -473,6 +465,7 @@ function renderState(state) {
         turnEl.textContent = ['snap','snap_window'].includes(state.phase) ? tableText('Waiting for the table…','等待其他玩家…') : tableText(`Waiting for ${state.current_player}...`, `等待 ${state.current_player} 出牌…`);
         turnEl.className = 'turn-indicator waiting';
     }
+    if (!embeddedTable) turnEl.title = turnEl.textContent;
 
     const cambioEl = document.getElementById('cambio-banner');
     if (state.cambio_called && state.phase !== 'over') {

@@ -5,7 +5,8 @@ let ROOM_CODE, PLAYER_ID;
   'use strict';
   const $ = id => document.getElementById(id);
   const options = new URLSearchParams(location.search);
-  let lang = options.get('lang') === 'zh' ? 'zh' : 'en';
+  const standalone = typeof window.CambioTutorial === 'function';
+  let lang = !standalone && options.get('lang') === 'zh' ? 'zh' : 'en';
   const say = (en,zh) => lang === 'zh' ? zh : en;
   const parentOrigin = (() => { try { return new URL(document.referrer).origin; } catch { return location.origin; } })();
   const notify = (type, data={}) => parent.postMessage({type,...data},parentOrigin);
@@ -45,6 +46,7 @@ let ROOM_CODE, PLAYER_ID;
     $('deck-label').textContent = say('Deck', '牌堆');
     $('discard-label').textContent = say('Discard', '弃牌堆');
     $('held-label').textContent = say('Your draw', '刚摸的牌');
+    if (standalone) return;
     $('help').textContent = say('Rules at a glance', '规则速览');
     liveLabels();
   }
@@ -141,7 +143,7 @@ let ROOM_CODE, PLAYER_ID;
       $('instruction').textContent=say('At the end of your turn, choose “Continue” to keep playing or “Call Cambio” if you think your total is lowest. Your opponents each get one final turn before everyone reveals their cards.','回合结束时，选「继续」就能接着玩。如果觉得自己的总点数最低，就选「喊 Cambio」。其他玩家各再走一回合，随后大家一起亮牌。');
       guideList([say('Lowest total wins. Equal totals are a draw.','总点数最低者获胜；相同则平局。'),say('Calling is a guess—you may still have hidden cards.','喊停需要判断，你可能还有未知牌。'),say('Your opponents can call too.','对手也可以喊 Cambio。')]);
       cue = finished ? say('Your round is complete.', '本局已结束。')
-        : currentState ? say('Your hand is waiting at the table.', '回到牌桌就能继续刚才的对局。')
+        : !standalone && currentState ? say('Your hand is waiting at the table.', '回到牌桌就能继续刚才的对局。')
         : say('You’ll start with a fresh hand. Open “Rules at a glance” during the game for a refresher.','接下来会重新发牌。游戏中忘了规则，可以随时点「规则速览」。');
     }
     hint(cue);
@@ -152,8 +154,9 @@ let ROOM_CODE, PLAYER_ID;
     if(step>0)button(say('Back','上一步'),()=>{step--;practice=0;guide();});
     const nextLabels=[say('Try a turn →','试一回合 →'),say('Explore powers →','试试技能 →'),say('Learn to snap →','学习甩牌 →'),say('How to finish →','怎么结束 →'),say('Play the bot →','挑战机器人 →')];
     if (finished) nextLabels[4] = say('View results →','查看结果 →');
-    else if (currentState) nextLabels[4] = say('Resume round →','继续对局 →');
-    button(nextLabels[step],()=>{if(step===4)openRound();else{step++;practice=0;guide();}},complete,!complete);
+    else if (!standalone && currentState) nextLabels[4] = say('Resume round →','继续对局 →');
+    if (!standalone || (step < 4 && complete)) button(nextLabels[step],()=>{if(step===4)openRound();else{step++;practice=0;guide();}},complete,!complete);
+    if (standalone) return window.CambioTutorial(step, practice);
     reportSize();
   }
   function setMode(next) {
@@ -231,6 +234,7 @@ let ROOM_CODE, PLAYER_ID;
     if (mode === 'guide') guide();
     socket.emit('leave_table', {room_code:ROOM_CODE});
   }
+  if (standalone) { guide(); return; }
   playback = new CambioPlayback.Playback({present:presentRound, animate:animateMove, busy:setPlaybackBusy});
   socket.on('connect', () => {
     lastReplayPresentation = lastAutoDraw = null;

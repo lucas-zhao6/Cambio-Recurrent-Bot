@@ -1,63 +1,167 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0{% if mobile_preview %}, viewport-fit=cover, interactive-widget=resizes-content{% endif %}">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Cambio · A table for friends</title>
     {% include 'share-preview.html' %}
-    <link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/house.css"><link rel="stylesheet" href="/static/css/lobby.css">
-<link rel="icon" href="/static/arcade/deck/joker.webp" type="image/webp"><meta name="theme-color" content="#102a2b">
-    <link rel="stylesheet" href="/static/css/arcade.css"><link rel="stylesheet" href="/static/css/arcade-lobby.css">
+    <link rel="icon" href="/static/arcade/deck/joker.webp" type="image/webp">
+    <meta name="theme-color" content="#102a2b">
+    <link rel="stylesheet" href="/static/css/arcade.css">
+    <link rel="stylesheet" href="/static/css/arcade-shell.css">
+    <link rel="stylesheet" href="/static/css/arcade-lobby.css">
 </head>
-<body class="lobby-body{% if mobile_preview %} lobby-preview{% endif %}">
-<div class="lobby-container">
-    <header class="lobby-topbar"><a href="/" class="game-title lobby-brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-copy">Cambio</span></a><div id="connection-status" role="status">Connecting…</div></header>
-    <main class="lobby-main">
-      <div class="arcade-poster">
-        <div class="arcade-fan" aria-hidden="true"><img alt="" width="144" height="200" src="/static/arcade/deck/back.webp"><img alt="" width="144" height="200" src="/static/arcade/deck/clubs-j.webp"><img alt="" width="144" height="200" src="/static/arcade/deck/diamonds-q.webp"><img alt="" width="144" height="200" src="/static/arcade/deck/hearts-k.webp"><img alt="" width="144" height="200" src="/static/arcade/deck/joker.webp"></div>
-        <div class="arcade-wordmark" aria-hidden="true">Cambio</div>
-        <p>Lowest hand wins.</p>
-      </div>
-      <section class="lobby-panel" aria-labelledby="lobby-title">
-        <header class="lobby-heading"><h1 id="lobby-title">Take a seat</h1><p>Start a private table or join a friend’s game.</p></header>
-        <div class="lobby-content">
-            <section id="entry-panel">
-                <label class="lobby-field" for="your-name">Your name<input id="your-name" maxlength="20" placeholder="e.g. Alex" autocomplete="nickname"></label>
-                <button id="create-btn" class="btn btn-primary" disabled>Create a table</button>
-                <div class="join-divider">or join a table</div>
-                <form id="join-form" class="join-form"><label class="lobby-field" for="room-code">Room code<input id="room-code" maxlength="6" placeholder="ABC234" autocapitalize="characters" autocomplete="off" spellcheck="false" value="{{ room_code or '' }}"></label><button id="join-btn" class="btn btn-secondary" disabled>Join table</button></form>
-                <p class="privacy-note">Your seat is saved in this browser. Keep its cookies to reconnect. Use a separate browser profile for another player.</p>
-            </section>
-            <section id="room-panel" class="hidden">
-                <div class="invite-box"><div><span class="panel-eyebrow">Room code</span><strong id="invite-code"></strong></div><button id="copy-link" class="btn btn-secondary">Copy link</button></div>
-                <div class="lobby-room-settings"><details class="invite-link-details"><summary>Room link</summary><input id="invite-link" readonly aria-label="Shareable room link"></details><label id="lobby-visibility-control" class="card-visibility-control" hidden><input id="lobby-keep-cards-visible" type="checkbox" role="switch" disabled><span>Keep cards visible</span></label></div>
-                <div class="seats-heading"><h2>At the table</h2><span id="seat-count"></span></div>
-                <div id="player-list" class="player-list"></div>
-                <form id="bot-form" class="add-player-form hidden">
-                    <label class="lobby-field" for="player-name">Bot name<input id="player-name" maxlength="20" value="Robin"></label>
-                    <label class="lobby-field" for="player-type">Bot style
-                        <select id="player-type">
-                            <option value="opd_student_v15" selected>OPD student · 5 stars</option>
-                            <option value="rollout_baseline">Belief Rollout · 4 stars</option>
-                            <option value="tree">Tree Search · 3 stars</option>
-                            <option value="balanced">Base (balanced) · 2 stars</option>
-                            <option value="aggressive">Base (aggressive) · 2 stars</option>
-                            <option value="cautious">Base (cautious) · 2 stars</option>
-                        </select>
-                    </label>
-                    <button id="add-btn" type="submit">Add a bot</button>
-                </form>
-                <p class="privacy-note">Connection policy: after 30 seconds offline, the host may choose temporary bot cover for a player. Returning players reclaim their seats. If the host disconnects, another player may choose to take over hosting after 30 seconds. Nothing changes automatically.</p><div id="lobby-recovery" class="privacy-note" role="status"></div><div class="lobby-actions"><button id="start-btn" disabled>Deal the cards</button><p id="lobby-msg" class="lobby-msg"></p><button id="leave-btn" class="btn btn-muted" type="button">Leave table</button></div>
-            </section>
-            <div id="error-msg" class="error-msg" role="alert"></div>
+{% set view = 'expired' if expired else 'resume' if resume else 'busy' if join_issue else 'invite' if room_code else 'home' %}
+<body class="arcade-shell" data-view="{{ view }}">
+{% include 'arcade-icons.html' %}
+{% macro icon(name) -%}
+<svg aria-hidden="true" class="icon"><use href="#{{ name }}-icon"/></svg>
+{%- endmacro %}
+<div class="lobby">
+    <header class="topbar">
+        <div class="game-title"><span class="brand-mark" aria-hidden="true"></span>Cambio</div>
+        {% if not room_code %}
+        <button id="motion-toggle" class="quiet" aria-label="Pause title animation" title="Pause title animation">{{ icon('pause') }}</button>
+        {% endif %}
+        <div id="connection-status" role="status">Connecting…</div>
+        <a id="exit-invite" href="/" class="quiet" {% if view in ('home','expired') %}hidden{% endif %}>Exit to home {{ icon('exit') }}</a>
+        <button id="leave-btn" class="quiet" type="button" hidden>Leave table</button>
+    </header>
+    <main>
+        <div class="poster">
+            <div class="showcase" aria-hidden="true">
+              <div class="sparks">{% for i in range(8) %}{{ icon('shine') }}{% endfor %}</div>
+              <div class="fan">
+                {% for face in ['back','clubs-j','diamonds-q','hearts-k','joker'] %}
+                <img alt="" width="144" height="200" src="/static/arcade/deck/{{ face }}.webp">
+                {% endfor %}
+              </div>
+            </div>
+            <h1>Cambio</h1>
+            <p>Lowest hand wins.</p>
         </div>
-      </section>
+
+        <div id="table-scene">
+            <div class="felt" aria-hidden="true"><canvas id="rim"></canvas></div>
+            <ul id="player-list" aria-label="Seats" aria-hidden="true">
+                {% for seat in range(6) %}
+                <li class="place">
+                    <canvas class="projector" width="160" height="200" aria-hidden="true"></canvas>
+                    <div class="seat-label"></div>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+
+        <div class="center">
+            <div class="mini-deck" aria-hidden="true"><i></i><i></i><i></i></div>
+            <h1 id="table-title" tabindex="-1">Table <span id="invite-code">{{ room_code if room_code and not expired else '' }}</span></h1>
+            <p id="resuming" role="status">Reconnecting to your seat…</p>
+            {% if join_issue %}
+            <section class="unavailable">
+                <p>{{ join_issue }}</p>
+                <a href="{{ url_for('room_page', code=room_code) }}" class="btn btn-primary">Check again</a>
+            </section>
+            {% elif expired %}
+            <section class="unavailable">
+                <h1>Table unavailable</h1>
+                <p>This link has expired or the room code is incorrect. Ask your friend for a new link.</p>
+                <a href="/" class="btn btn-primary">Back to home</a>
+            </section>
+            {% endif %}
+            {% if not room_code %}
+            <nav id="start-menu" aria-label="Play Cambio">
+                <button id="show-create" class="btn btn-primary">{{ icon('plus') }} Create table</button>
+                <button id="use-code" class="btn btn-secondary">{{ icon('key') }} Join by code</button>
+                <button id="solo" data-bot="{{ web_bot_default }}" class="quiet">{{ icon('bot') }} Play a bot</button>
+                <a href="/tutorial" class="quiet">{{ icon('book') }} Tutorial</a>
+            </nav>
+            {% endif %}
+            <form id="entry-panel" {% if view != 'invite' %}hidden{% endif %}>
+                <label class="field" for="your-name">
+                    <span>{{ 'Enter your name to join' if room_code else 'Your name' }}</span>
+                    <input id="your-name" name="nickname" maxlength="20" placeholder="e.g. Alex" autocomplete="nickname" required enterkeyhint="go" {% if view == 'invite' %}autofocus{% endif %}>
+                </label>
+                {% if not room_code %}
+                <label class="field" id="code-field" for="room-code" hidden>Room code
+                    <input id="room-code" minlength="6" maxlength="6" placeholder="ABC234" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go" disabled>
+                </label>
+                <button id="create-btn" class="btn btn-primary" type="submit" disabled>Create a table</button>
+                {% endif %}
+                <button id="join-btn" class="btn btn-primary" type="submit" {% if not room_code %}hidden{% endif %} disabled>Join table</button>
+            </form>
+            <div id="share" hidden>
+                <button id="copy-link" class="btn btn-secondary" aria-live="polite">{{ icon('copy') }}<span>Copy invite link</span></button>
+                <div id="seat-count" role="status"></div>
+            </div>
+            <p id="error-msg" role="alert"></p>
+        </div>
+
+        <section id="room-panel" aria-label="Table controls" hidden>
+            <div class="actions" id="host-actions" hidden>
+                <button id="open-bot" aria-haspopup="dialog" class="btn btn-secondary">{{ icon('bot') }} Add a bot</button>
+                <button id="start-btn" class="btn btn-primary" disabled>Deal the cards</button>
+            </div>
+            <p id="lobby-msg" role="status"></p>
+            <div id="lobby-recovery" role="status"></div>
+        </section>
     </main>
-    <p class="lobby-footer">2–6 players &nbsp; / &nbsp; Friends + bots</p>
+    <footer>
+        <span class="game-info">2–6 players &nbsp; / &nbsp; Friends + bots</span>
+        <label id="lobby-visibility-control" hidden>
+            <input id="lobby-keep-cards-visible" type="checkbox" role="switch" disabled>
+            <span>Keep cards visible</span>
+        </label>
+        <button class="quiet" id="help-btn" aria-haspopup="dialog">Seats &amp; reconnecting</button>
+    </footer>
 </div>
+<dialog id="bot-dialog" aria-labelledby="bot-heading">
+    <button class="close" aria-label="Cancel">{{ icon('close') }}</button>
+    <h2 id="bot-heading">Add a bot</h2>
+    <form id="bot-form">
+        <label class="field" for="player-name">Bot name
+            <input id="player-name" maxlength="20" required autofocus>
+        </label>
+        <label class="field" for="player-type">Bot style
+            <select id="player-type">
+                <option value="opd_student_v15" selected>OPD student · 5 stars</option>
+                <option value="rollout_baseline">Belief Rollout · 4 stars</option>
+                <option value="tree">Tree Search · 3 stars</option>
+                <option value="balanced">Base (balanced) · 2 stars</option>
+                <option value="aggressive">Base (aggressive) · 2 stars</option>
+                <option value="cautious">Base (cautious) · 2 stars</option>
+            </select>
+        </label>
+        <button id="add-btn" class="btn" type="submit">Add to table</button>
+    </form>
+    <p id="bot-error" role="alert"></p>
+</dialog>
+<dialog id="end-dialog" aria-labelledby="end-heading">
+    <h2 id="end-heading">End this table?</h2>
+    <p>Everyone will leave and the invite link will stop working.</p>
+    <div class="actions">
+        <button class="btn btn-secondary close" autofocus>Cancel</button>
+        <button class="btn" id="confirm-end">End table</button>
+    </div>
+</dialog>
+<dialog id="help-dialog" aria-labelledby="help-heading">
+    <button class="close" aria-label="Close">{{ icon('close') }}</button>
+    <h2 id="help-heading">Seats &amp; reconnecting</h2>
+    <ul id="seat-details"></ul>
+    <p>Open the same room link in this browser to return. Keep your cookies to save your seat. Each friend needs their own browser or profile.</p>
+    <p>After 30 seconds offline, the host can offer temporary bot cover during a round. If the host disconnects, another player can take over hosting after 30 seconds.</p>
+    <details id="link-details" hidden>
+        <summary>Room link</summary>
+        <input id="invite-link" readonly aria-label="Shareable room link">
+    </details>
+</dialog>
 <script src="/static/vendor/socket.io.min.js"></script>
-    <script src="/static/js/player-label.js"></script>
+<script src="/static/js/player-label.js"></script>
 <script>const INITIAL_ROOM = {{ room_code | tojson }};</script>
+<script src="/static/js/solo.js"></script>
+<script src="/static/js/projectors.js"></script>
 <script src="/static/js/lobby.js"></script>
-{% if mobile_preview %}<script src="/static/js/lobby-preview.js"></script>{% endif %}
+<script src="/static/js/arcade-lobby.js"></script>
 <script src="/static/js/room-lifecycle.js"></script>
-</body></html>
+</body>
+</html>

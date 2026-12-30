@@ -46,16 +46,31 @@
             detail.addEventListener('toggle',()=>{if(detail.open)closeOther();});
         }
         const references=document.createElement('div');references.className='table-references';document.querySelector('.game-layout').append(references);
+        // Only the content floats over the felt. Keep the summary at the
+        // same coordinates for the second click and for focus restoration.
+        document.addEventListener('pointerdown', event => {
+            if (mobile || references.contains(event.target)) return;
+            rules.open = policy.open = false;
+        });
+        document.addEventListener('keydown', event => {
+            if (mobile || event.key !== 'Escape') return;
+            const detail = references.querySelector('details[open]');
+            if (!detail) return;
+            detail.open = false;
+            detail.querySelector('summary').focus({preventScroll:true});
+        });
         // Preserve the real composer and all its authenticated handlers.
         const composer=document.createElement('div');composer.className='chat-composer';$('chat-input').before(composer);composer.append($('chat-input'),$('chat-send'));
         $('chat-send').setAttribute('aria-label','Send message');
-        document.querySelector('.chat-heading strong').textContent='Table chat';
-        document.querySelector('.chat-heading > span').textContent='Humans only';
+
         const chatStatus=()=>{$('chat-status').classList.toggle('quiet-status',/^(Sent|Connected ·)/.test($('chat-status').textContent));};
         new MutationObserver(chatStatus).observe($('chat-status'),{childList:true,subtree:true,characterData:true});chatStatus();
         // Desktop chat is persistent; Escape must not close a panel whose toggle is hidden.
         $('chat-input').addEventListener('keydown',event=>{if(!mobile&&event.key==='Escape'){event.stopImmediatePropagation();$('chat-input').blur();}},true);
         renderPresence=()=>{
+            const solo = connectedPlayers.length > 1 && connectedPlayers.filter(player=>player.type==='human').length === 1;
+            document.body.classList.toggle('bot-match', solo);
+            if (solo) closeChat();
             $('presence').replaceChildren(...connectedPlayers.map(player=>{
                 const chip=document.createElement('span');chip.className='participant-chip';
                 const status=coveredSeats.has(player.id)?'Covered':player.type!=='human'?'Bot':player.connected?'Online':'Reconnecting';
@@ -69,13 +84,15 @@
         const results=$('game-over');
         const syncResults=()=>{
             const open=!results.classList.contains('hidden');
-            const chatFocused=chat.contains(document.activeElement);
+            for (const sibling of results.parentElement.children) {
+                if (sibling !== results) sibling.inert = open;
+            }
             chat.inert=open;
             if(open){
+                rules.open = policy.open = false;
                 closeSheet();
-                if(chatFocused){
-                    const panel=results.querySelector('.game-over-panel');panel.tabIndex=-1;panel.focus({preventScroll:true});
-                }
+                closeChat();
+                results.querySelector('.game-over-panel').focus({preventScroll:true});
             }
         };
         new MutationObserver(syncResults).observe(results,{attributes:true,attributeFilter:['class']});syncResults();
@@ -120,7 +137,7 @@
         }
         function setMode(){
             const focused=document.activeElement;const wasOpen=!$('chat-panel').hidden;
-            if(rules.open&&policy.open)policy.open=false;
+            rules.open = policy.open = false;
             closeSheet();mobile=media.matches;document.body.classList.toggle('mobile-table-preview',mobile);
             if(mobile){
                 nodes.slice(0,4).forEach(node=>info.append(node));info.append(document.getElementById('card-visibility-control'));storage.append(rules,log);
@@ -128,7 +145,9 @@
                 $('chat-panel').hidden=focused!==$('chat-input');
             }else{
                 nodes.forEach(node=>markers.get(node).after(node));sidebar.prepend(chat);chat.prepend($('chat-toggle'));
-                references.append(rules,document.querySelector('.recovery-policy'),document.getElementById('card-visibility-control'));
+                document.querySelector('.game-header').insertBefore(nodes[0], $('turn-indicator'));
+                policy.querySelector('.reference-content').prepend($('presence'));
+                references.append(rules,policy,$('card-visibility-control'));
                 $('chat-panel').hidden=false;
             }
             $('chat-toggle').setAttribute('aria-expanded',String(!$('chat-panel').hidden));
